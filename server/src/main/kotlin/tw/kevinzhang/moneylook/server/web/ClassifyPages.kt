@@ -26,7 +26,7 @@ fun HTML.settingsPage(view: SettingsView) = page("設定", back = null, nav = Na
         linkRow("/categories", "分類", "${view.categoryCount} 個")
         linkRow("/tags", "標籤", "${view.tagCount} 個")
         linkRow("/rules", "自動分類", "${view.ruleCount} 條規則")
-        linkRow("/imports", "資料匯入")
+        linkRow("/imports", "資料匯入與匯出")
     }
 }
 

@@ -23,7 +23,7 @@ import tw.kevinzhang.moneylook.server.imports.ImportState
 
 data class ImportsView(val canImportTransactions: Boolean, val errorKind: ImportKind? = null, val error: String? = null)
 
-fun HTML.importsPage(view: ImportsView) = page("資料匯入", back = "/settings") {
+fun HTML.importsPage(view: ImportsView) = page("資料匯入與匯出", back = "/settings") {
     ImportKind.entries.forEach { kind ->
         div("card panel") {
             h2 { +"${kind.title}.csv" }
@@ -44,6 +44,9 @@ fun HTML.importsPage(view: ImportsView) = page("資料匯入", back = "/settings
                         }
                     }
                 }
+            }
+            form(action = "/exports/${kind.path}", method = FormMethod.post) {
+                button(type = ButtonType.submit, classes = "button outline wide") { +"匯出" }
             }
             importError(kind, if (view.errorKind == kind) view.error else null)
         }

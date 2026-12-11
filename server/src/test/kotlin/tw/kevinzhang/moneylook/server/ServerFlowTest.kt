@@ -39,6 +39,7 @@ import tw.kevinzhang.extension_runtime.data.CapturedSourceDocument
 import tw.kevinzhang.extension_runtime.data.SyncResult
 import tw.kevinzhang.extension_runtime.scriptSuccessResult
 import tw.kevinzhang.moneylook.server.web.AllowedHosts
+import tw.kevinzhang.moneylook.server.web.ExportWeb
 import tw.kevinzhang.moneylook.server.web.RunWeb
 import tw.kevinzhang.moneylook.server.imports.CredentialImports
 import tw.kevinzhang.moneylook.server.imports.RuleImports
@@ -115,6 +116,7 @@ class ServerFlowTest {
             LedgerWeb(server.database, today = { java.time.LocalDate.of(2026, 12, 12) }),
             HomeWeb(server.database, today = { java.time.LocalDate.of(2026, 12, 12) }),
             RunWeb(server.database),
+            ExportWeb(server.database, server.box),
         ) }
             val client = createClient { followRedirects = false }
             server.block(client)
@@ -430,6 +432,25 @@ class ServerFlowTest {
         assertEquals(HttpStatusCode.NotFound, client.page("/accounts/${extensionKey("missing")}").status)
         assertTrue("尚無可顯示的同步診斷紀錄" in client.page("/banks/${extensionKey(extension)}/sync-runs").bodyAsText())
         assertEquals(HttpStatusCode.NotFound, client.page("/sync-runs/${extensionKey("missing")}").status)
+    }
+
+    @Test
+    fun exportsRoundTripThroughTheImportersAndRefuseCrossSiteRequests() = server { client ->
+        val uncategorized = ledgerData()
+        save(client, "tw.example.alpha")
+        val csv = client.submit("/exports/transactions")
+        assertEquals(HttpStatusCode.OK, csv.status)
+        assertTrue("attachment" in csv.headers[HttpHeaders.ContentDisposition].orEmpty())
+        val body = csv.bodyAsText()
+        assertTrue("交易2" in body)
+        val decoded = TransferCsvCodec.decode(java.io.StringReader(body)) {}
+        assertTrue(decoded is tw.kevinzhang.core.data.db.TransferCsvDecodeResult.Success)
+        val credentials = client.submit("/exports/credentials").bodyAsText()
+        assertTrue(CredentialProfileCsvCodec.decode(credentials) is tw.kevinzhang.core.data.db.CredentialProfileCsvDecodeResult.Success)
+        assertTrue(PASSWORD in credentials)
+        assertEquals(HttpStatusCode.OK, client.submit("/exports/rules").status)
+        assertEquals(HttpStatusCode.Forbidden, client.submit("/exports/credentials", origin = "https://evil.example").status)
+        assertEquals(HttpStatusCode.Forbidden, client.submit("/exports/transactions", origin = null).status)
     }
 
     @Test

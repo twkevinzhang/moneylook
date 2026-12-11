@@ -26,6 +26,7 @@ import tw.kevinzhang.moneylook.server.imports.TransactionImports
 import tw.kevinzhang.moneylook.server.web.BankWeb
 import tw.kevinzhang.moneylook.server.web.ClassifyWeb
 import tw.kevinzhang.moneylook.server.web.HomeWeb
+import tw.kevinzhang.moneylook.server.web.ExportWeb
 import tw.kevinzhang.moneylook.server.web.LedgerWeb
 import tw.kevinzhang.moneylook.server.web.RunWeb
 import tw.kevinzhang.moneylook.server.web.ImportWeb
@@ -93,11 +94,12 @@ fun main() {
             LedgerWeb(database),
             HomeWeb(database),
             RunWeb(database),
+            ExportWeb(database, box),
         )
     }.start(wait = true)
 }
 
-fun Application.moneylook(hosts: AllowedHosts, web: BankWeb, imports: ImportWeb, classify: ClassifyWeb, ledger: LedgerWeb, home: HomeWeb, runs: RunWeb) {
+fun Application.moneylook(hosts: AllowedHosts, web: BankWeb, imports: ImportWeb, classify: ClassifyWeb, ledger: LedgerWeb, home: HomeWeb, runs: RunWeb, exports: ExportWeb) {
     installWebGuard(hosts)
     web.install(this)
     imports.install(this)
@@ -105,6 +107,7 @@ fun Application.moneylook(hosts: AllowedHosts, web: BankWeb, imports: ImportWeb,
     ledger.install(this)
     home.install(this)
     runs.install(this)
+    exports.install(this)
 }
 
 private fun hasNetwork(): Boolean = runCatching { java.net.InetAddress.getByName("github.com") }.isSuccess
