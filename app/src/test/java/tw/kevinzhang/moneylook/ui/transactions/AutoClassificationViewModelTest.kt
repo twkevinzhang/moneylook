@@ -131,6 +131,7 @@ class AutoClassificationViewModelTest {
             vm.startClassificationReset()
             vm.startClassificationReset()
             withTimeout(10_000) { vm.classificationResetUiState.first { it == ClassificationResetUiState.Idle } }
+            withTimeout(10_000) { vm.applyAllRulesUiState.first { it == ApplyAllRulesUiState.Idle } }
             assertEquals(1, scheduler.starts)
             assertTrue(ClassificationJobStore(db).current().fullReclassification)
         }

@@ -583,8 +583,8 @@ class ClassificationViewModel @Inject constructor(
                 _classificationResetUiState.value = ClassificationResetUiState.Error("重設分類系統失敗，請稍後再試。")
                 return@launch
             }
-            _classificationResetUiState.value = ClassificationResetUiState.Idle
             runApplyAllRules()
+            _classificationResetUiState.value = ClassificationResetUiState.Idle
         }
     }
 
