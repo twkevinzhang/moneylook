@@ -1,6 +1,7 @@
 package tw.kevinzhang.core.data.db
 
 import androidx.room.withTransaction
+import tw.kevinzhang.core.data.model.ClassificationJob
 import tw.kevinzhang.core.data.model.ClassificationOutcome
 import tw.kevinzhang.core.data.model.ClassificationTrigger
 import tw.kevinzhang.core.data.model.TransferAnnotationEvent
@@ -29,6 +30,7 @@ class RoomClassificationCatalogResetStore(
             database.localClassificationDao().clearEvidence()
             annotationDao.resetClassificationState()
             DefaultClassificationSeeder.resetToDefaults(database.openHelper.writableDatabase)
+            requireFullReclassification()
 
             if (annotations.isNotEmpty()) {
                 val occurredAt = System.currentTimeMillis()
@@ -56,5 +58,17 @@ class RoomClassificationCatalogResetStore(
                 }
             }
         }
+    }
+
+    /**
+     * Rule triggers only fire when there were rules to delete, and an AI "no idea" answer would
+     * otherwise stay skipped, so the reset itself asks the next job to redo every transaction.
+     */
+    private suspend fun requireFullReclassification() {
+        val dao = database.classificationJobDao()
+        if (dao.allNonManual().isEmpty()) return
+        val job = dao.current() ?: ClassificationJob().also { dao.initialize(it) }
+        dao.put(job.copy(generation = job.generation + 1, preparedGeneration = -1, fullReclassification = true,
+            status = "PAUSED", processed = 0, total = 0, message = "分類資料已重設，尚未重新分類"))
     }
 }

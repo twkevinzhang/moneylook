@@ -55,8 +55,6 @@ import tw.kevinzhang.core.data.model.ClassificationJob
 import tw.kevinzhang.moneylook.schedule.BackgroundClassificationScheduler
 import tw.kevinzhang.core.data.db.AiClassificationStore
 import tw.kevinzhang.moneylook.ai.AiSettingsStore
-import tw.kevinzhang.moneylook.sync.ClassificationResetProgress
-import tw.kevinzhang.moneylook.sync.ClassificationResetStage
 import java.net.URLDecoder
 import java.util.UUID
 import javax.inject.Inject
@@ -65,22 +63,7 @@ sealed interface ClassificationResetUiState {
     data object Idle : ClassificationResetUiState
     data object Confirming : ClassificationResetUiState
     data object ResettingCatalog : ClassificationResetUiState
-    data class Reclassifying(
-        val processedTransferCount: Int,
-        val totalTransferCount: Int,
-    ) : ClassificationResetUiState
-
-    data class Success(
-        val processedTransferCount: Int,
-        val matchedTransferCount: Int,
-    ) : ClassificationResetUiState
-
-    data class Error(
-        val message: String,
-        val lastStage: ClassificationResetStage = ClassificationResetStage.RESETTING_CATALOG,
-        val processedTransferCount: Int = 0,
-        val totalTransferCount: Int = 0,
-    ) : ClassificationResetUiState
+    data class Error(val message: String) : ClassificationResetUiState
 }
 
 enum class ApplyAllRulesStage {
@@ -485,7 +468,7 @@ class ClassificationViewModel @Inject constructor(
                     return@launch
                 }
                 applyScopeText.value = (if (preview.fullReclassification)
-                    "自訂規則已變更，本次重新分類整個帳本所有非人工分類交易（包含過去已完成的交易）。"
+                    "本次重新分類整個帳本所有非人工分類交易（包含過去已完成的交易）。"
                     else if (first) "本次包含過去由預設規則分類及尚未分類的交易。" else "只補分類尚未分類的交易。") +
                     "共 $count 筆；每批最多 20 筆，每次最多 100 次 AI 請求、2000 筆交易或 40 分鐘；每次請求輸出上限 4096 tokens、輸入上限 64 KiB。未完成可接續。手動設定的分類、標籤與備註會保留。"
                 _applyAllRulesUiState.value = ApplyAllRulesUiState.Confirming
@@ -584,9 +567,7 @@ class ClassificationViewModel @Inject constructor(
 
     fun dismissClassificationReset() {
         when (_classificationResetUiState.value) {
-            is ClassificationResetUiState.Success,
-            is ClassificationResetUiState.Error,
-            -> _classificationResetUiState.value = ClassificationResetUiState.Idle
+            is ClassificationResetUiState.Error -> _classificationResetUiState.value = ClassificationResetUiState.Idle
             else -> Unit
         }
     }
@@ -594,36 +575,16 @@ class ClassificationViewModel @Inject constructor(
     private fun runClassificationReset() {
         _classificationResetUiState.value = ClassificationResetUiState.ResettingCatalog
         viewModelScope.launch {
-            var latestProgress = ClassificationResetProgress(ClassificationResetStage.RESETTING_CATALOG)
             try {
-                val result = withContext(Dispatchers.Default) {
-                    autoCategorizer.resetClassificationSystem { progress ->
-                        latestProgress = progress
-                        _classificationResetUiState.value = when (progress.stage) {
-                            ClassificationResetStage.RESETTING_CATALOG ->
-                                ClassificationResetUiState.ResettingCatalog
-                            ClassificationResetStage.RECLASSIFYING_TRANSACTIONS ->
-                                ClassificationResetUiState.Reclassifying(
-                                    processedTransferCount = progress.processedTransferCount,
-                                    totalTransferCount = progress.totalTransferCount,
-                                )
-                        }
-                    }
-                }
-                _classificationResetUiState.value = ClassificationResetUiState.Success(
-                    processedTransferCount = result.processedTransferCount,
-                    matchedTransferCount = result.matchedTransferCount,
-                )
+                withContext(Dispatchers.Default) { autoCategorizer.resetClassificationSystem() }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                _classificationResetUiState.value = ClassificationResetUiState.Error(
-                    message = "重設分類系統失敗，請稍後再試。",
-                    lastStage = latestProgress.stage,
-                    processedTransferCount = latestProgress.processedTransferCount,
-                    totalTransferCount = latestProgress.totalTransferCount,
-                )
+            } catch (_: Exception) {
+                _classificationResetUiState.value = ClassificationResetUiState.Error("重設分類系統失敗，請稍後再試。")
+                return@launch
             }
+            _classificationResetUiState.value = ClassificationResetUiState.Idle
+            runApplyAllRules()
         }
     }
 

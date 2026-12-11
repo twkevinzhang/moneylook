@@ -76,16 +76,44 @@ fun AutoRuleScreen(
     val context = LocalContext.current
     var notificationsBlocked by rememberSaveable { mutableStateOf(false) }
     var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
+    var permissionForReset by rememberSaveable { mutableStateOf(false) }
     fun classificationNotificationsEnabled(): Boolean {
         val manager = NotificationManagerCompat.from(context)
         return manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 26 ||
             manager.getNotificationChannel("background_classification")?.importance != NotificationManager.IMPORTANCE_NONE)
     }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && classificationNotificationsEnabled()) viewModel.startApplyAllRules()
+    fun startClassification(forReset: Boolean) {
+        if (!forReset) viewModel.startApplyAllRules()
+        // Each call is ignored unless the dialog is in its own state: confirming or failed.
         else {
-            viewModel.cancelApplyAllRules()
-            notificationsBlocked = true
+            viewModel.startClassificationReset()
+            viewModel.retryClassificationReset()
+        }
+    }
+    // Checked before the reset too, so data is never cleared when the job could not start.
+    fun refuseClassification(forReset: Boolean) {
+        if (!forReset) viewModel.cancelApplyAllRules()
+        else {
+            viewModel.cancelClassificationReset()
+            viewModel.dismissClassificationReset()
+        }
+        notificationsBlocked = true
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && classificationNotificationsEnabled()) startClassification(permissionForReset)
+        else refuseClassification(permissionForReset)
+    }
+    fun startWithNotifications(forReset: Boolean) {
+        val needsPermission = Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+            context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        when {
+            needsPermission && !notificationPermissionRequested -> {
+                notificationPermissionRequested = true
+                permissionForReset = forReset
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            needsPermission || !classificationNotificationsEnabled() -> refuseClassification(forReset)
+            else -> startClassification(forReset)
         }
     }
     if (notificationsBlocked) {
@@ -124,28 +152,14 @@ fun AutoRuleScreen(
         applyAllRulesUiState = applyAllRulesUiState,
         onShowApplyAllRulesConfirmation = viewModel::showApplyAllRulesConfirmation,
         onCancelApplyAllRules = viewModel::cancelApplyAllRules,
-        onStartApplyAllRules = {
-            val needsPermission = Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
-                context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            when {
-                needsPermission && !notificationPermissionRequested -> {
-                    notificationPermissionRequested = true
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-                needsPermission || !classificationNotificationsEnabled() -> {
-                    viewModel.cancelApplyAllRules()
-                    notificationsBlocked = true
-                }
-                else -> viewModel.startApplyAllRules()
-            }
-        },
+        onStartApplyAllRules = { startWithNotifications(forReset = false) },
         onRetryApplyAllRules = viewModel::retryApplyAllRules,
         onDismissApplyAllRules = viewModel::dismissApplyAllRules,
         classificationResetUiState = classificationResetUiState,
         onShowResetClassificationConfirmation = viewModel::showResetClassificationConfirmation,
         onCancelClassificationReset = viewModel::cancelClassificationReset,
-        onStartClassificationReset = viewModel::startClassificationReset,
-        onRetryClassificationReset = viewModel::retryClassificationReset,
+        onStartClassificationReset = { startWithNotifications(forReset = true) },
+        onRetryClassificationReset = { startWithNotifications(forReset = true) },
         onDismissClassificationReset = viewModel::dismissClassificationReset,
         applyScopeText = scopeText,
         onStopApplyAllRules = viewModel::stopApplyAllRules,

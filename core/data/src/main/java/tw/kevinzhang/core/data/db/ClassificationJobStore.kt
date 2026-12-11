@@ -58,7 +58,7 @@ class ClassificationJobStore @Inject constructor(private val db: MoneylookDataba
             dao.clearItems()
             dao.putItems(ids.map { ClassificationJobItem(it, job.generation) })
             job.copy(preparedGeneration = job.generation, total = ids.size, processed = 0, status = "RUNNING",
-                message = if (job.fullReclassification) "規則已變更，重新分類全部非人工交易" else null).also { dao.put(it) }
+                message = if (job.fullReclassification) "重新分類全部非人工交易" else null).also { dao.put(it) }
         } else {
             job.copy(status = "RUNNING").also { dao.put(it) }
         }

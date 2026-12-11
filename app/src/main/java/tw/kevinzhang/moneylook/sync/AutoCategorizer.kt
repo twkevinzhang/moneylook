@@ -83,17 +83,6 @@ data class AutoCategoryApplicationProgress(
     val totalTransferCount: Int,
 )
 
-enum class ClassificationResetStage {
-    RESETTING_CATALOG,
-    RECLASSIFYING_TRANSACTIONS,
-}
-
-data class ClassificationResetProgress(
-    val stage: ClassificationResetStage,
-    val processedTransferCount: Int = 0,
-    val totalTransferCount: Int = 0,
-)
-
 /** Evaluates enabled rules conservatively while preserving every explicit user transaction edit. */
 @Singleton
 class AutoCategorizer @Inject constructor(
@@ -155,15 +144,10 @@ class AutoCategorizer @Inject constructor(
         result
     }
 
-    suspend fun resetClassificationSystem(onProgress: (ClassificationResetProgress) -> Unit = {}): AutoCategoryApplicationResult =
-        categorizationMutex.withLock {
-            onProgress(ClassificationResetProgress(ClassificationResetStage.RESETTING_CATALOG))
-            classificationCatalogResetStore.resetToDefaults()
-            runClassification(null, null, ClassificationTrigger.CATALOG_RESET) {
-                onProgress(ClassificationResetProgress(ClassificationResetStage.RECLASSIFYING_TRANSACTIONS,
-                    it.processedTransferCount, it.totalTransferCount))
-            }
-        }
+    /** Clears the catalog only; reclassifying is the background job's work. */
+    suspend fun resetClassificationSystem() = categorizationMutex.withLock {
+        classificationCatalogResetStore.resetToDefaults()
+    }
 
     suspend fun resumeAutomaticCategorization(transferId: String) = categorizationMutex.withLock {
         annotationDao.resumeAutomaticClassification(transferId)

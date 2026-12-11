@@ -30,7 +30,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import tw.kevinzhang.moneylook.sync.ClassificationResetStage
 import tw.kevinzhang.moneylook.ui.theme.MoneylookTheme
 import tw.kevinzhang.core.data.model.AutoCategoryRuleCondition
 import tw.kevinzhang.core.data.model.AutoCategoryRuleConditionField
@@ -264,27 +263,11 @@ class AutoRuleInteractionTest {
     }
 
     @Test
-    fun resetReclassificationDialogRendersZeroAndNonzeroProgress() {
-        var resetState by mutableStateOf<ClassificationResetUiState>(
-            ClassificationResetUiState.Reclassifying(processedTransferCount = 0, totalTransferCount = 0),
-        )
-        setAutoRuleContent(resetState = { resetState })
-
-        composeRule.onNodeWithText("正在重新分類交易").assertExists()
-        composeRule.onNodeWithText("已處理 0 / 0 筆交易").assertExists()
-        composeRule.onNodeWithContentDescription("重新分類進度").assertExists()
-        composeRule.runOnIdle {
-            resetState = ClassificationResetUiState.Reclassifying(processedTransferCount = 25, totalTransferCount = 100)
-        }
-        composeRule.onNodeWithText("已處理 25 / 100 筆交易").assertExists()
-    }
-
-    @Test
-    fun resetTerminalDialogsSupportFinishRetryAndClose() {
-        var finishCount = 0
+    fun resetFailureDialogSupportsRetryAndClose() {
+        var closeCount = 0
         var retryCount = 0
         var resetState by mutableStateOf<ClassificationResetUiState>(
-            ClassificationResetUiState.Success(processedTransferCount = 12, matchedTransferCount = 9),
+            ClassificationResetUiState.Error("重設分類系統失敗，請稍後再試。"),
         )
         setAutoRuleContent(
             resetState = { resetState },
@@ -293,24 +276,11 @@ class AutoRuleInteractionTest {
                 resetState = ClassificationResetUiState.ResettingCatalog
             },
             onDismissReset = {
-                finishCount += 1
+                closeCount += 1
                 resetState = ClassificationResetUiState.Idle
             },
         )
 
-        composeRule.onNodeWithText("已處理 12 筆交易，已分類 9 筆交易。").assertExists()
-        composeRule.onNodeWithText("完成").performClick()
-        composeRule.runOnIdle { assertEquals(1, finishCount) }
-
-        composeRule.runOnIdle {
-            resetState = ClassificationResetUiState.Error(
-                message = "重設分類系統失敗，請稍後再試。",
-                lastStage = ClassificationResetStage.RECLASSIFYING_TRANSACTIONS,
-                processedTransferCount = 25,
-                totalTransferCount = 100,
-            )
-        }
-        composeRule.onNodeWithText("失敗階段：正在重新分類交易（已處理 25 / 100 筆交易）").assertExists()
         composeRule.onNodeWithText("重試").performClick()
         composeRule.runOnIdle { assertEquals(1, retryCount) }
 
@@ -318,7 +288,7 @@ class AutoRuleInteractionTest {
             resetState = ClassificationResetUiState.Error("重設分類系統失敗，請稍後再試。")
         }
         composeRule.onNodeWithText("關閉").performClick()
-        composeRule.runOnIdle { assertEquals(2, finishCount) }
+        composeRule.runOnIdle { assertEquals(1, closeCount) }
     }
 
     @Test

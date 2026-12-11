@@ -123,6 +123,19 @@ class AutoClassificationViewModelTest {
         }
     }
 
+    @Test fun confirmedResetHandsReclassificationToTheBackgroundJob() = runBlocking {
+        withFixture(configured = true) { vm, db, _, scheduler ->
+            db.transferDao().upsertAll(listOf(Transfer("historic", "a", "e", "2020-01-01", "咖啡", -60.0, null, "")))
+            vm.showResetClassificationConfirmation()
+            assertEquals(0, scheduler.starts)
+            vm.startClassificationReset()
+            vm.startClassificationReset()
+            withTimeout(10_000) { vm.classificationResetUiState.first { it == ClassificationResetUiState.Idle } }
+            assertEquals(1, scheduler.starts)
+            assertTrue(ClassificationJobStore(db).current().fullReclassification)
+        }
+    }
+
     @Test fun refreshReconcilesWithoutAutomaticallyStartingAnotherSession() = runBlocking {
         withFixture { vm, _, _, scheduler ->
             vm.refreshAiConfiguration()

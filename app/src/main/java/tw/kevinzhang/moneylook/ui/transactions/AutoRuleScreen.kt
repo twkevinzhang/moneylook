@@ -82,7 +82,6 @@ import tw.kevinzhang.core.data.model.AssetKind
 import tw.kevinzhang.core.data.model.AutoCategoryRuleConditionField
 import tw.kevinzhang.core.data.model.AutoCategoryRuleDescriptionMatchMode
 import tw.kevinzhang.core.data.model.AutoCategoryRuleAmountSign
-import tw.kevinzhang.moneylook.sync.ClassificationResetStage
 
 data class AccountOption(val id: String, val name: String)
 
@@ -393,7 +392,7 @@ private fun ClassificationResetDialog(
             text = {
                 Text(
                     "這會永久清除所有學習資料、自動分類規則、分類與標籤，並移除所有交易的手動分類與標籤指派。" +
-                        "交易與備註會保留，接著會重新分類所有交易。此操作無法復原。",
+                        "交易與備註會保留，接著在背景重新分類所有交易。此操作無法復原。",
                 )
             },
             confirmButton = {
@@ -411,50 +410,16 @@ private fun ClassificationResetDialog(
             title = "正在清除分類資料",
             message = "正在重設分類、標籤與規則資料，請勿關閉此視窗。",
         )
-        is ClassificationResetUiState.Reclassifying -> {
-            val total = state.totalTransferCount.coerceAtLeast(0)
-            val processed = state.processedTransferCount.coerceIn(0, total)
-            ClassificationOperationRunningDialog(
-                title = "正在重新分類交易",
-                message = "已處理 $processed / $total 筆交易",
-                progress = if (total == 0) 0f else processed.toFloat() / total,
-                progressDescription = "重新分類進度",
-            )
-        }
-        is ClassificationResetUiState.Success -> AlertDialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-            title = { Text("分類系統已重設") },
-            text = { Text("已處理 ${state.processedTransferCount} 筆交易，已分類 ${state.matchedTransferCount} 筆交易。") },
-            confirmButton = { Button(onClick = onDismiss) { Text("完成") } },
-        )
         is ClassificationResetUiState.Error -> AlertDialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
             title = { Text("重設分類系統失敗") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(state.message)
-                    Text(
-                        state.lastStageDescription(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
+            text = { Text(state.message) },
             confirmButton = { Button(onClick = onRetry) { Text("重試") } },
             dismissButton = { TextButton(onClick = onDismiss) { Text("關閉") } },
         )
     }
 }
-
-private fun ClassificationResetUiState.Error.lastStageDescription(): String =
-    when (lastStage) {
-        ClassificationResetStage.RESETTING_CATALOG -> "失敗階段：正在清除分類資料"
-        ClassificationResetStage.RECLASSIFYING_TRANSACTIONS ->
-            "失敗階段：正在重新分類交易（已處理 ${processedTransferCount.coerceAtLeast(0)} / " +
-                "${totalTransferCount.coerceAtLeast(0)} 筆交易）"
-    }
 
 @Composable
 private fun ClassificationOperationRunningDialog(

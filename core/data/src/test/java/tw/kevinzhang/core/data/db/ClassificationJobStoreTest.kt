@@ -26,6 +26,31 @@ class ClassificationJobStoreTest {
             assertFalse(store.claimAttempt(first))
         } finally { db.close() }
     }
+    @Test fun catalogResetRequiresReclassifyingEveryTransactionEvenWithoutAnyRule() = runBlocking {
+        val db = fixture()
+        try {
+            db.transferDao().upsertAll(listOf(transfer("answered"), transfer("categorized")))
+            db.transferAnnotationDao().upsert(TransferAnnotation("categorized", "e", "old"))
+            AiClassificationStore(db).skip("answered")
+
+            reset(db)
+
+            val store = ClassificationJobStore(db)
+            assertTrue(store.current().fullReclassification)
+            val job = store.enqueue()!!
+            store.prepare(job.attemptId!!)
+            assertEquals(listOf("answered", "categorized"), store.pendingIds(job.generation))
+        } finally { db.close() }
+    }
+    @Test fun catalogResetOfAnEmptyLedgerLeavesNothingToResume() = runBlocking {
+        val db = fixture()
+        try {
+            reset(db)
+            assertFalse(ClassificationJobStore(db).current().fullReclassification)
+        } finally { db.close() }
+    }
+    private suspend fun reset(db: MoneylookDatabase) =
+        RoomClassificationCatalogResetStore(db, db.transferAnnotationDao(), db.ingestionProvenanceDao()).resetToDefaults()
     private suspend fun fixture(): MoneylookDatabase {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), MoneylookDatabase::class.java)
             .addCallback(MoneylookDatabase.defaultClassificationSeedCallback()).allowMainThreadQueries().build()
