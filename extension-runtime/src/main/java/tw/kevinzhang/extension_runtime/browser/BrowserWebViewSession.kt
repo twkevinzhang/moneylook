@@ -221,7 +221,7 @@ internal class BrowserWebViewSession(
                         payloadMetadata.bodyLength,
                         requestGeneration,
                     )
-                    parseEnvelope(metadata, body)
+                    parseBrowserXhrEnvelope(metadata, body, gson)
                 }
             } catch (e: CancellationException) {
                 if (e is TimeoutCancellationException) {
@@ -397,24 +397,6 @@ internal class BrowserWebViewSession(
         return value.toString()
     }
 
-    private fun parseEnvelope(metadata: String, body: String): BrowserXhrResponse {
-        val root = try {
-            gson.fromJson(metadata, JsonObject::class.java)
-        } catch (e: Exception) {
-            throw SafeBrowserException("BROWSER_ERROR", "browser response is invalid", e)
-        }
-        if (root.get("ok")?.asBoolean != true) {
-            val code = root.get("code")?.asString?.takeIf { it in SAFE_XHR_ERROR_CODES } ?: "BROWSER_ERROR"
-            throw SafeBrowserException(code, "browser request failed")
-        }
-        val response = try {
-            gson.fromJson(root.getAsJsonObject("response"), BrowserXhrResponse::class.java).copy(body = body)
-        } catch (e: Exception) {
-            throw SafeBrowserException("BROWSER_ERROR", "browser response is invalid", e)
-        }
-        return BrowserResponseValidator.validate(response)
-    }
-
     private fun ensureRequestDocument(view: WebView, expectedGeneration: Long) {
         if (webView !== view || state == State.CLOSED) {
             throw SafeBrowserException("BROWSER_CLOSED", "browser session is closed")
@@ -550,70 +532,6 @@ internal class BrowserWebViewSession(
         const val MAX_METADATA_CHARS = 256 * 1024
         const val MAX_BODY_CHARS = 14 * 1024 * 1024
         val SUPPORTED_SCHEMES = setOf("http", "https")
-        val SAFE_XHR_ERROR_CODES = setOf(
-            "BROWSER_NETWORK",
-            "BROWSER_TIMEOUT",
-            "BROWSER_ABORTED",
-            "BROWSER_REQUEST",
-            "RESPONSE_TOO_LARGE",
-        )
-    }
-}
-
-internal class BrowserDocumentUrlTracker {
-    private var startedUrl: String? = null
-    private var committedUrl: String? = null
-    private val navigationUrls = mutableListOf<String>()
-
-    fun reset() {
-        startedUrl = null
-        committedUrl = null
-        navigationUrls.clear()
-    }
-
-    fun onPageStarted(url: String) {
-        validatedUrlOrNull(url)?.let {
-            startedUrl = it
-            record(it)
-        }
-    }
-
-    fun onPageCommitVisible(url: String) {
-        validatedUrlOrNull(url)?.let {
-            committedUrl = it
-            record(it)
-        }
-    }
-
-    fun onNavigationCandidate(url: String) {
-        validatedUrlOrNull(url)?.let(::record)
-    }
-
-    fun resolve(finalUrl: String): String =
-        startedUrl ?: committedUrl ?: validatedUrlOrNull(finalUrl) ?: finalUrl
-
-    fun candidates(finalUrl: String): List<String> {
-        val final = validatedUrlOrNull(finalUrl)
-        return if (final == null || navigationUrls.lastOrNull() == final) {
-            navigationUrls.toList()
-        } else {
-            navigationUrls.toList() + final
-        }
-    }
-
-    private fun record(url: String) {
-        if (navigationUrls.lastOrNull() == url) return
-        if (navigationUrls.size == MAX_CANDIDATES) navigationUrls.removeAt(0)
-        navigationUrls += url
-    }
-
-    private fun validatedUrlOrNull(value: String): String? {
-        val parsed = value.toHttpUrlOrNull() ?: return null
-        return value.takeIf { parsed.scheme == "http" || parsed.scheme == "https" }
-    }
-
-    private companion object {
-        const val MAX_CANDIDATES = 32
     }
 }
 
@@ -685,31 +603,6 @@ internal class BrowserTargetNavigationInterceptor(
         expectedUrl = null
         onIntercept(candidate)
         return true
-    }
-}
-
-internal class BrowserResourceUrlTracker {
-    private val urls = mutableListOf<String>()
-
-    @Synchronized
-    fun reset() {
-        urls.clear()
-    }
-
-    @Synchronized
-    fun record(url: String) {
-        val parsed = url.toHttpUrlOrNull() ?: return
-        if (parsed.scheme != "http" && parsed.scheme != "https") return
-        if (urls.lastOrNull() == url) return
-        if (urls.size == MAX_CANDIDATES) urls.removeAt(0)
-        urls += url
-    }
-
-    @Synchronized
-    fun snapshot(): List<String> = urls.toList()
-
-    private companion object {
-        const val MAX_CANDIDATES = 256
     }
 }
 

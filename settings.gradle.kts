@@ -25,6 +25,7 @@ dependencyResolutionManagement {
 rootProject.name = "Moneylook"
 include(":app")
 include(":core:domain")
+include(":server")
 include(":core:data")
 include(":core:network")
 include(":marketplace")

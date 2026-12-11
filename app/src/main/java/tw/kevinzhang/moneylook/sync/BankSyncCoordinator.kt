@@ -5,12 +5,10 @@ import tw.kevinzhang.core.data.db.SyncDiagnosticDao
 import tw.kevinzhang.core.data.model.CredentialProfile
 import tw.kevinzhang.core.data.model.InstalledExtension
 import tw.kevinzhang.core.data.db.TransferCursorStore
-import tw.kevinzhang.core.data.model.AssetKind
 import tw.kevinzhang.core.data.model.SyncDiagnostic
 import tw.kevinzhang.extension_runtime.ExtensionCredential
 import tw.kevinzhang.extension_runtime.ExtensionRunner
 import tw.kevinzhang.extension_runtime.ExtensionSyncContext
-import tw.kevinzhang.extension_runtime.ExtensionTransferCursor
 import tw.kevinzhang.extension_runtime.data.KindSyncStatus
 import tw.kevinzhang.extension_runtime.data.SyncResult
 import java.util.UUID
@@ -27,15 +25,7 @@ class BankSyncCoordinator @Inject constructor(
         extension: InstalledExtension,
         profile: CredentialProfile,
     ): SyncResult {
-        val transferCursors = transferCursorStore.latestByExtension(extension.id).map { cursor ->
-            ExtensionTransferCursor(
-                sourceAccountKey = cursor.sourceAccountKey,
-                kind = cursor.kind.sdkValue(),
-                currency = cursor.currency,
-                latestTxnDateTime = cursor.latestTxnDateTime,
-                earliestTxnDateTime = cursor.earliestTxnDateTime,
-            )
-        }
+        val transferCursors = transferCursorStore.latestByExtension(extension.id).map { it.toExtensionCursor() }
         val result = try {
             extensionRunner.run(
                 extension = extension,
@@ -110,11 +100,4 @@ class BankSyncCoordinator @Inject constructor(
         val SAFE_CODE = Regex("[A-Za-z0-9_.-]{1,48}")
         val SAFE_FRAME = Regex("line \\d{1,6}, column \\d{1,6}")
     }
-}
-
-private fun AssetKind.sdkValue(): String = when (this) {
-    AssetKind.DEPOSIT -> "deposit"
-    AssetKind.TIME_DEPOSIT -> "time_deposit"
-    AssetKind.CREDIT_CARD -> "credit_card"
-    AssetKind.LOAN -> "loan"
 }

@@ -18,17 +18,17 @@ data class CredentialFieldDefinition(
     }
 }
 
-internal val LEGACY_CREDENTIAL_FIELD_DEFINITIONS = listOf(
+val LEGACY_CREDENTIAL_FIELD_DEFINITIONS = listOf(
     CredentialFieldDefinition("username", "網銀帳號", "text", required = true, summary = true),
     CredentialFieldDefinition("password", "網銀密碼", "password", required = true, summary = false),
 )
 
-internal data class ResolvedCredentialValues(
+data class ResolvedCredentialValues(
     val values: Map<String, String>,
     val missingRequiredField: CredentialFieldDefinition?,
 )
 
-internal class CredentialJsonCodec(private val gson: Gson) {
+class CredentialJsonCodec(private val gson: Gson) {
     fun parseFields(json: String): List<CredentialFieldDefinition> =
         parseFieldsOrNull(json) ?: LEGACY_CREDENTIAL_FIELD_DEFINITIONS
 

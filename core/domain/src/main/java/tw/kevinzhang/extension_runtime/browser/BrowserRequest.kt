@@ -473,3 +473,30 @@ object BrowserXhrScriptBuilder {
         """.trimIndent()
     }
 }
+
+private val SAFE_XHR_ERROR_CODES = setOf(
+    "BROWSER_NETWORK",
+    "BROWSER_TIMEOUT",
+    "BROWSER_ABORTED",
+    "BROWSER_REQUEST",
+    "RESPONSE_TOO_LARGE",
+)
+
+/** Decodes the two strings [BrowserXhrScriptBuilder] leaves in the page once a request finishes. */
+fun parseBrowserXhrEnvelope(metadata: String, body: String, gson: Gson): BrowserXhrResponse {
+    val root = try {
+        gson.fromJson(metadata, JsonObject::class.java)
+    } catch (e: Exception) {
+        throw SafeBrowserException("BROWSER_ERROR", "browser response is invalid", e)
+    }
+    if (root.get("ok")?.asBoolean != true) {
+        val code = root.get("code")?.asString?.takeIf { it in SAFE_XHR_ERROR_CODES } ?: "BROWSER_ERROR"
+        throw SafeBrowserException(code, "browser request failed")
+    }
+    val response = try {
+        gson.fromJson(root.getAsJsonObject("response"), BrowserXhrResponse::class.java).copy(body = body)
+    } catch (e: Exception) {
+        throw SafeBrowserException("BROWSER_ERROR", "browser response is invalid", e)
+    }
+    return BrowserResponseValidator.validate(response)
+}

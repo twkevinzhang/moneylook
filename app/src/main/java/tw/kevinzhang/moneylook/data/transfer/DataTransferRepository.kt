@@ -780,8 +780,9 @@ class DataTransferRepository @Inject constructor(
                 submittedValues = values,
                 existingValues = emptyMap(),
             )
-            if (resolution.missingRequiredField != null) {
-                errors += "擴充「${extension.name}」缺少${resolution.missingRequiredField.label}"
+            val missingField = resolution.missingRequiredField
+            if (missingField != null) {
+                errors += "擴充「${extension.name}」缺少${missingField.label}"
                 return@forEach
             }
             if (row.profile.scheduleEnabled &&
