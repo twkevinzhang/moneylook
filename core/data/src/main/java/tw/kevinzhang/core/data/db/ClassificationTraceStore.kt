@@ -112,11 +112,11 @@ class RoomClassificationTraceStore(
         ruleEvaluations: List<ClassificationRuleEvaluation>,
         conditionEvaluations: List<ClassificationConditionEvaluation>,
     ): AutomaticClassificationWriteResult = database.withTransaction {
-        require(decision.classificationExecutionId != null) {
+        val executionId = requireNotNull(decision.classificationExecutionId) {
             "automatic classification requires a classification execution"
         }
         val execution = requireNotNull(
-            provenanceDao.getClassificationExecution(decision.classificationExecutionId),
+            provenanceDao.getClassificationExecution(executionId),
         ) { "classification execution does not exist: ${decision.classificationExecutionId}" }
         require(execution.status == ClassificationExecutionStatus.PENDING) {
             "classification execution is already terminal: ${decision.classificationExecutionId}"
