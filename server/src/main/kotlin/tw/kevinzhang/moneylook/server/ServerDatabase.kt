@@ -15,6 +15,7 @@ import tw.kevinzhang.core.data.db.AssetKindConverters
 import tw.kevinzhang.core.data.db.AutoCategoryRuleDao
 import tw.kevinzhang.core.data.db.AutoCategoryRuleSetDao
 import tw.kevinzhang.core.data.db.CategoryDao
+import tw.kevinzhang.core.data.db.LocalClassificationDao
 import tw.kevinzhang.core.data.db.ClassificationConverters
 import tw.kevinzhang.core.data.db.TagDao
 import tw.kevinzhang.core.data.db.TransferAnnotationDao
@@ -89,6 +90,7 @@ abstract class ServerDatabase : RoomDatabase() {
     abstract fun annotationDao(): TransferAnnotationDao
     abstract fun ruleDao(): AutoCategoryRuleDao
     abstract fun ruleSetDao(): AutoCategoryRuleSetDao
+    abstract fun localClassificationDao(): LocalClassificationDao
 
     companion object {
         fun open(file: Path): ServerDatabase =
@@ -133,6 +135,21 @@ interface ServerDao {
 
     @Query("SELECT accountId, COUNT(*) AS count FROM credit_card_instruments GROUP BY accountId")
     suspend fun cardCounts(): List<CardCount>
+
+    @Query("DELETE FROM auto_category_rules")
+    suspend fun deleteAllRules()
+
+    @Query("DELETE FROM auto_category_rule_sets")
+    suspend fun deleteAllRuleSets()
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteAllCategories()
+
+    @Query("DELETE FROM tags")
+    suspend fun deleteAllTags()
+
+    @Query("DELETE FROM transfer_tag_cross_refs")
+    suspend fun deleteAllTagAssignments()
 
     @Query("SELECT COUNT(*) FROM transfers WHERE extensionId = :extensionId")
     suspend fun transferCount(extensionId: String): Int

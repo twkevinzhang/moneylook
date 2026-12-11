@@ -84,6 +84,7 @@ abstract class Previews<T>(private val clock: () -> Long, private val ttlMs: Lon
 
 class RuleImports(
     private val db: ServerDatabase,
+    private val afterCommit: suspend () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ttlMs: Long = 60 * 60 * 1000,
 ) : Previews<AutoCategoryRuleCsvImport>(clock, ttlMs), CsvImports {
@@ -125,6 +126,7 @@ class RuleImports(
             throw e
         }
         finish(id)
+        afterCommit()
         return true
     }
 
@@ -141,6 +143,7 @@ class RuleImports(
 class TransactionImports(
     private val db: ServerDatabase,
     private val cacheDir: Path,
+    private val afterCommit: suspend () -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
     ttlMs: Long = 60 * 60 * 1000,
 ) : Previews<TransactionImports.Cached>(clock, ttlMs), CsvImports {
@@ -213,6 +216,7 @@ class TransactionImports(
         }
         Files.deleteIfExists(entry.payload.file)
         finish(id)
+        afterCommit()
         return true
     }
 

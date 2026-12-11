@@ -57,6 +57,7 @@ import tw.kevinzhang.core.data.model.CategoryReportingGroup
 import tw.kevinzhang.core.data.model.Tag
 import tw.kevinzhang.core.data.model.Transfer
 import tw.kevinzhang.core.data.model.TransferAnnotation
+import tw.kevinzhang.moneylook.server.classify.ClassificationService
 import tw.kevinzhang.moneylook.server.imports.inTransaction
 import tw.kevinzhang.moneylook.server.web.BankWeb
 import tw.kevinzhang.moneylook.server.web.ClassifyWeb
@@ -414,6 +415,23 @@ class ServerFlowTest {
         assertEquals(HttpStatusCode.SeeOther, client.submit("/transactions/${extensionKey(uncategorized)}/resume", "return" to "/transactions").status)
         assertEquals(null, database.annotationDao().getAll().single { it.transferId == uncategorized }.categoryId)
         assertEquals("/transactions", client.submit("/transactions/${extensionKey(uncategorized)}", "category" to "food", "return" to "//evil.example").headers[HttpHeaders.Location])
+    }
+
+    @Test
+    fun aUserRuleClassifiesNewTransactionsButNeverOverridesAManualChoice() = server { _ ->
+        val uncategorized = ledgerData()
+        database.ruleDao().upsertWithDetails(
+            AutoCategoryRule(id = "rule-1", name = "交易2", descriptionContains = "交易2", categoryId = "food", priority = 1),
+            emptyList(), emptySet(),
+        )
+        val run = ClassificationService(database).applyAll()
+        assertTrue(run.matched >= 1)
+        val annotations = database.annotationDao().getAll().associateBy { it.transferId }
+        assertEquals("food", annotations.getValue(uncategorized).categoryId)
+        assertEquals("rule-1", annotations.getValue(uncategorized).autoRuleId)
+        val manual = annotations.getValue(uncategorized.replace("::2", "::3"))
+        assertEquals("pay", manual.categoryId)
+        assertTrue(manual.manualOverride)
     }
 
     @Test

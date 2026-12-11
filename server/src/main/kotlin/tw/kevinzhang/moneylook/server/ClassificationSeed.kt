@@ -9,6 +9,11 @@ import tw.kevinzhang.core.data.db.PublicMccRule
  */
 suspend fun ServerDatabase.seedClassificationIfEmpty() {
     if (categoryDao().allNames().isNotEmpty()) return
+    seedClassification()
+}
+
+/** Writes the bundled catalog; the caller has already decided the catalog is empty. */
+suspend fun ServerDatabase.seedClassification() {
     DefaultClassificationCatalog.categories.forEach { categoryDao().upsert(it) }
     listOf(
         DefaultClassificationCatalog.publicMccRuleSet to DefaultClassificationCatalog.publicMccRules,

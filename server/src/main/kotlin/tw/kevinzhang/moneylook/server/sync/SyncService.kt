@@ -39,6 +39,8 @@ class SyncService(
     private val scope: CoroutineScope,
     private val online: () -> Boolean,
     parallelBanks: Int = 3,
+    /** Runs after a result is stored, e.g. to classify the new transactions; a failure never fails the sync. */
+    private val afterStored: suspend () -> Unit = {},
 ) {
     private val phases = ConcurrentHashMap<String, SyncPhase>()
     private val permits = Semaphore(parallelBanks)
@@ -78,6 +80,13 @@ class SyncService(
         val status = when (result) {
             is SyncResult.Success -> try {
                 persister.persist(extension, result)
+                try {
+                    afterStored()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log.warn("classification after sync failed: {}", e.javaClass.name)
+                }
                 result.appLastRunStatus
             } catch (e: CancellationException) {
                 throw e

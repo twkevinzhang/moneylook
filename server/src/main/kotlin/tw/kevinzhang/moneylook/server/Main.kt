@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import org.slf4j.LoggerFactory
+import tw.kevinzhang.moneylook.server.classify.ClassificationService
 import tw.kevinzhang.moneylook.server.host.PlaywrightExtensionRunner
 import tw.kevinzhang.moneylook.server.net.AddressPolicy
 import tw.kevinzhang.moneylook.server.net.EgressProxy
@@ -55,6 +57,16 @@ fun main() {
         // A silent resend could submit a login twice (FR-13).
         .retryOnConnectionFailure(false)
         .build()
+    val classification = ClassificationService(database)
+    val classifyQuietly: suspend () -> Unit = {
+        try {
+            classification.applyAll()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LoggerFactory.getLogger("classification").warn("classification failed: {}", e.javaClass.name)
+        }
+    }
     val sync = SyncService(
         dao = dao,
         cursors = database.transferCursorStore(),
@@ -67,11 +79,12 @@ fun main() {
         box = box,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         online = ::hasNetwork,
+        afterStored = classifyQuietly,
     )
     // Loopback only; `tailscale serve` provides the tailnet HTTPS front.
     embeddedServer(CIO, port = port, host = "127.0.0.1") {
         moneylook(AllowedHosts(port, remoteHosts), BankWeb(dao, box, sync), ImportWeb(
-                listOf(CredentialImports(dao, box), TransactionImports(database, dataDir.resolve("imports")), RuleImports(database)),
+                listOf(CredentialImports(dao, box), TransactionImports(database, dataDir.resolve("imports"), classifyQuietly), RuleImports(database, classifyQuietly)),
                 workDir = dataDir.resolve("imports"),
                 canImportTransactions = { dao.accounts().isNotEmpty() },
             ),
