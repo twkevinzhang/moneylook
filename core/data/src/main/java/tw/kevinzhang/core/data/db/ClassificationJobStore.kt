@@ -53,6 +53,8 @@ class ClassificationJobStore @Inject constructor(private val db: MoneylookDataba
         if (!job.active || job.status == "STOPPING" || job.attemptId != attemptId) throw StaleClassificationGenerationException()
         if (job.preparedGeneration != job.generation) {
             val ids = if (job.fullReclassification) dao.allNonManual() else AiClassificationStore(db).pendingIds()
+            // A full rerun must decide each merchant afresh instead of inheriting the previous run's answers.
+            if (job.fullReclassification) db.aiClassificationDao().clearIdentityDecisions()
             dao.clearItems()
             dao.putItems(ids.map { ClassificationJobItem(it, job.generation) })
             job.copy(preparedGeneration = job.generation, total = ids.size, processed = 0, status = "RUNNING",

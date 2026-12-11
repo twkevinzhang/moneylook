@@ -1549,14 +1549,14 @@ class AutoCategorizerTest {
         assertNull(database.transferAnnotationDao().getByTransferIds(listOf(row.id)).singleOrNull()?.categoryId)
     }
 
-    @Test fun `same amount and time never exclude cash flow without bank account evidence`() = runBlocking {
+    @Test fun `opposite amounts between own accounts within one hour are an own-account transfer`() = runBlocking {
         database.accountDao().upsertAll(listOf(account("incoming-account")))
         val outgoing = transfer("out", "轉帳", -100.0, "2026-07-22T12:00:00")
         val incoming = transfer("in", "轉帳", 100.0, "2026-07-22T12:00:10", "incoming-account")
         database.transferDao().upsertAll(listOf(outgoing, incoming))
         categorizer.applyToExistingTransactions()
-        assertNull(database.transferAnnotationDao().getByTransferIds(listOf(outgoing.id)).singleOrNull()?.categoryId)
-        assertNull(database.transferAnnotationDao().getByTransferIds(listOf(incoming.id)).singleOrNull()?.categoryId)
+        assertEquals("transfer-account", database.transferAnnotationDao().getByTransferIds(listOf(outgoing.id)).singleOrNull()?.categoryId)
+        assertEquals("transfer-account", database.transferAnnotationDao().getByTransferIds(listOf(incoming.id)).singleOrNull()?.categoryId)
     }
 
     @Test fun `new ingestion does not revisit historical automatic transfers`() = runBlocking {

@@ -26,7 +26,7 @@ class Migration33To34Test {
             sql.version = 33
             old.close()
             val migrated = Room.databaseBuilder(context, MoneylookDatabase::class.java, name).allowMainThreadQueries()
-                .addMigrations(MIGRATION_33_34).build()
+                .addMigrations(MIGRATION_33_34, MIGRATION_34_35).build()
             try {
                 assertEquals("保留備註", migrated.transferAnnotationDao().getByTransferIds(listOf("manual")).single().note)
                 assertTrue(migrated.aiClassificationDao().state()!!.complete)

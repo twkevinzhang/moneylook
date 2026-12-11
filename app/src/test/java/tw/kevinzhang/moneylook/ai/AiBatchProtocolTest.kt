@@ -77,4 +77,21 @@ class AiBatchProtocolTest {
         try { AiBatchProtocol.request(settings,listOf(full.first().copy(input=full.first().input.copy(summary=full.first().input.summary+"x")))); fail("accepted 65537 bytes") }
         catch(_:BatchTooLargeException) { }
     }
+    @Test fun unclassifiedIsAnExplicitAnswerAndExcludedGroupsAreNeverOffered() {
+        val catalog = listOf(Category("food", "餐飲", "#000000"), Category("pending", "待確認款項", "#000000", reportingGroup = CategoryReportingGroup.EXCLUDED))
+        val withExcluded = listOf(AiBatchItem("first", input.copy(categories = catalog)), AiBatchItem("second", input.copy(categories = catalog)))
+        val user = JsonParser.parseString(body(AiBatchProtocol.request(settings, withExcluded))).asJsonObject
+            .getAsJsonArray("messages").last().asJsonObject.get("content").asString
+        assertFalse(user.contains("pending"))
+        val result = AiBatchProtocol.parse("""{"results":[{"id":"first","unclassified":true,"reason":"看不出用途"},{"id":"second","categoryId":"pending","reason":"排除"}]}""", withExcluded)
+        assertEquals(AiCategorySelection.Unclassified, result.proposals.getValue("first").selection)
+        assertEquals(setOf("second"), result.invalidIds)
+    }
+    @Test fun temperatureIsZeroExceptForOpenAiReasoningModels() {
+        for (provider in AiProvider.entries) {
+            val json = JsonParser.parseString(body(AiBatchProtocol.request(settings.copy(provider = provider), items))).asJsonObject
+            val temperature = if (provider == AiProvider.GEMINI) json.getAsJsonObject("generationConfig").get("temperature") else json.get("temperature")
+            if (provider == AiProvider.OPENAI) assertNull(temperature) else assertEquals(0.0, temperature.asDouble, 0.0)
+        }
+    }
 }

@@ -26,3 +26,10 @@ val MIGRATION_33_34 = object : Migration(33, 34) {
         installClassificationRuleTriggers(db)
     }
 }
+
+val MIGRATION_34_35 = object : Migration(34, 35) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS ai_identity_decisions (identity TEXT NOT NULL, direction INTEGER NOT NULL, categoryId TEXT, PRIMARY KEY(identity, direction), FOREIGN KEY(categoryId) REFERENCES categories(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_ai_identity_decisions_categoryId ON ai_identity_decisions (categoryId)")
+    }
+}

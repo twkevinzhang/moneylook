@@ -13,5 +13,9 @@ fun aiInput(candidate: TransferClassificationCandidate, categories: List<Categor
         t.counterpartyName, t.purpose, t.channel, t.transactionCode)
     var text = fields.joinToString(" | ")
     t.counterpartyAccount?.takeIf { it.isNotBlank() }?.let { text = text.replace(it, "[帳號已遮罩]") }
-    return AiClassificationInput(redactAiText(text), t.amount, candidate.currency, categories.filter { it.id != "transfer-account" })
+    return AiClassificationInput(redactAiText(text), t.amount, candidate.currency, categories.filter(::aiSelectable))
 }
+
+/** Only proven own-account transfers may leave the statistics; the model never picks an excluded group. */
+fun aiSelectable(category: tw.kevinzhang.core.data.model.Category): Boolean =
+    category.id != "transfer-account" && category.reportingGroup != tw.kevinzhang.core.data.model.CategoryReportingGroup.EXCLUDED

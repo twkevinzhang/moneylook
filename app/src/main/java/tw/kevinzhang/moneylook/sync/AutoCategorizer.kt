@@ -3,6 +3,7 @@ package tw.kevinzhang.moneylook.sync
 import com.google.gson.Gson
 import tw.kevinzhang.moneylook.ai.*
 import tw.kevinzhang.core.data.db.AiClassificationStore
+import tw.kevinzhang.core.data.db.AI_UNCLASSIFIED_VERSION
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
@@ -171,7 +172,7 @@ class AutoCategorizer @Inject constructor(
     }
 
     private suspend fun runClassification(
-        ids: List<String>?, runId: String?, trigger: ClassificationTrigger,
+        requestedIds: List<String>?, runId: String?, trigger: ClassificationTrigger,
         background: BackgroundBatchContext? = null,
         onProgress: (AutoCategoryApplicationProgress) -> Unit = {},
     ): AutoCategoryApplicationResult = run {
@@ -180,6 +181,10 @@ class AutoCategorizer @Inject constructor(
         val owned = localStore.ownedAccounts()
         val sourceManifests = mutableMapOf<String, String?>()
         val canTransfer = categoryDao.getById(INTERNAL_TRANSFER_CATEGORY_ID)?.reportingGroup == CategoryReportingGroup.EXCLUDED
+        val pairs = if (canTransfer) internalTransferPairs(transferDao.pairingFacts()) else emptyMap()
+        // A newly synced side turns its already-classified counterpart into an own-account transfer too.
+        val ids = if (requestedIds != null && trigger == ClassificationTrigger.INGESTION)
+            (requestedIds + requestedIds.mapNotNull(pairs::get)).distinct() else requestedIds
         val rules = ruleDao.getEnabledInPriorityOrder().filter {
             it.rule.categoryId != INTERNAL_TRANSFER_CATEGORY_ID && !it.rule.isDefault && it.rule.origin != AutoCategoryRuleOrigin.PUBLIC_DEFAULT
         }
@@ -206,7 +211,7 @@ class AutoCategorizer @Inject constructor(
             for (extensionId in page.map { it.transfer.extensionId }.distinct()) {
                 if (extensionId !in sourceManifests) sourceManifests[extensionId] = localStore.sourceManifestId(extensionId)
             }
-            val ownIds = if (canTransfer) page.filter { matchesOwnedAccount(it.transfer, owned, sourceManifests[it.transfer.extensionId]) }.mapTo(mutableSetOf()) { it.transfer.id } else emptySet()
+            val ownIds = if (canTransfer) page.filter { it.transfer.id in pairs || matchesOwnedAccount(it.transfer, owned, sourceManifests[it.transfer.extensionId]) }.mapTo(mutableSetOf()) { it.transfer.id } else emptySet()
             val before = processed
             val result = categorize(page, ownIds, runId, trigger, ruleContents, rules, budget, background) {
                 onProgress(AutoCategoryApplicationProgress(before + it, total))
@@ -242,7 +247,9 @@ class AutoCategorizer @Inject constructor(
         }
         val expectedSnapshots = mutableMapOf<String, TransferAnnotation?>()
         val batchInputs = mutableListOf<AiBatchItem>()
-        val batchTransferIds = mutableMapOf<String, String>()
+        val batchTransferIds = mutableMapOf<String, MutableList<String>>()
+        val batchIdentities = mutableMapOf<Pair<String, Int>, String>()
+        val rememberedResults = mutableMapOf<String, tw.kevinzhang.core.data.model.AiCategoryProposal>()
         if (background != null) {
             background.store.requireGeneration(background.generation)
             val catalog = categoryDao.observeAll().first()
@@ -259,15 +266,27 @@ class AutoCategorizer @Inject constructor(
                 val local = learned ?: decision?.evaluation?.ruleWithTags?.rule?.categoryId
                 val history = if (forceAi || local != null) null else localStore.history(transfer)
                 if (local == null && history == null) {
-                    val opaqueId = "item-${batchInputs.size}"
-                    batchTransferIds[opaqueId] = transfer.id
-                    batchInputs.add(AiBatchItem(opaqueId, aiInput(candidate, catalog)))
+                    val remembered = aiStore?.remembered(transfer)
+                    val identity = aiIdentityKey(transfer)
+                    val sameMerchant = identity?.let(batchIdentities::get)
+                    when {
+                        remembered != null -> rememberedResults[transfer.id] = remembered
+                        sameMerchant != null -> batchTransferIds.getValue(sameMerchant).add(transfer.id)
+                        else -> {
+                            val opaqueId = "item-${batchInputs.size}"
+                            batchTransferIds[opaqueId] = mutableListOf(transfer.id)
+                            identity?.let { batchIdentities[it] = opaqueId }
+                            batchInputs.add(AiBatchItem(opaqueId, aiInput(candidate, catalog)))
+                        }
+                    }
                 }
             }
         }
         val batchResults = if (background != null && batchInputs.isNotEmpty()) {
-            classifyBackgroundInputs(batchInputs, background).mapNotNull { (id, proposal) -> batchTransferIds[id]?.let { it to proposal } }.toMap()
-        } else emptyMap()
+            classifyBackgroundInputs(batchInputs, background).flatMap { (id, proposal) ->
+                batchTransferIds[id].orEmpty().map { it to proposal }
+            }.toMap() + rememberedResults
+        } else rememberedResults
         var matchedTransferCount = 0
         var preservedManualOverrideCount = 0
         var processedTransferCount = 0
@@ -313,7 +332,8 @@ class AutoCategorizer @Inject constructor(
                     if (background != null && choice == null && expected?.manualOverride != true) {
                         proposal = batchResults[transfer.id]
                         if (proposal == null) { budget.failed++; processedTransferCount++; onProgress?.invoke(processedTransferCount); continue }
-                    } else if (choice == null && expected?.manualOverride != true && aiClassifier != null) {
+                    } else if (choice == null && expected?.manualOverride != true && aiClassifier != null &&
+                        aiStore?.remembered(transfer)?.also { proposal = it } == null) {
                         if (!budget.canRequest()) break
                         try {
                             budget.requests++
@@ -381,7 +401,9 @@ class AutoCategorizer @Inject constructor(
                             val categoryId = try { aiStore.resolve(ai) } catch (_: IllegalArgumentException) {
                                 throw AiClassificationException(AiFailureCode.INVALID_RESPONSE)
                             }
-                            write(automaticDecision.copy(categoryId = categoryId, localSource = "AI", localReason = listOfNotNull(ai.provider, ai.model, ai.reason).joinToString(" / "), classifierVersion = "ai-v1"))
+                            write(automaticDecision.copy(categoryId = categoryId, localSource = "AI", localReason = listOfNotNull(ai.provider, ai.model, ai.reason).joinToString(" / "),
+                                classifierVersion = if (categoryId == null) AI_UNCLASSIFIED_VERSION else "ai-v1"))
+                                .also { if (it == AutomaticClassificationWriteResult.APPLIED) aiStore.remember(transfer, categoryId) }
                         } else write(automaticDecision)
                     } else write(automaticDecision)
                     val writeResult = try {

@@ -90,6 +90,7 @@ object DataModule {
                 tw.kevinzhang.core.data.db.MIGRATION_31_32,
                 tw.kevinzhang.core.data.db.MIGRATION_32_33,
                 tw.kevinzhang.core.data.db.MIGRATION_33_34,
+                tw.kevinzhang.core.data.db.MIGRATION_34_35,
             )
             .addCallback(MoneylookDatabase.defaultClassificationSeedCallback())
             .build()

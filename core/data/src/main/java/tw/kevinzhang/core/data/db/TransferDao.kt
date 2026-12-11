@@ -23,6 +23,8 @@ interface TransferDao : TransferCursorStore {
     suspend fun classificationByIds(ids: List<String>): List<TransferClassificationCandidate>
     @Query("SELECT COUNT(*) FROM transfers t INNER JOIN accounts a ON a.id=t.accountId")
     suspend fun classificationCount(): Int
+    @Query("SELECT t.id AS id, t.accountId AS accountId, a.currency AS currency, t.amount AS amount, t.txnDateTime AS txnDateTime FROM transfers t INNER JOIN accounts a ON a.id=t.accountId WHERE t.amount<>0")
+    suspend fun pairingFacts(): List<tw.kevinzhang.core.data.classification.PairingFact>
 
     @Query("SELECT * FROM transfers WHERE accountId = :accountId ORDER BY txnDateTime DESC")
     fun observeByAccount(accountId: String): Flow<List<Transfer>>

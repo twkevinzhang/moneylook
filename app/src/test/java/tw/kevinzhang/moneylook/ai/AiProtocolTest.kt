@@ -37,4 +37,13 @@ class AiProtocolTest {
         assertEquals("api-secret",AiProtocol.request(settings.copy(provider=AiProvider.GEMINI),input).header("x-goog-api-key"))
         assertEquals("2023-06-01",AiProtocol.request(settings.copy(provider=AiProvider.CLAUDE),input).header("anthropic-version"))
     }
+    @Test fun acceptsUnclassifiedAndRefusesExcludedGroups() {
+        assertEquals(AiCategorySelection.Unclassified, AiProtocol.parse("""{"unclassified":true,"reason":"看不出用途"}""", input).selection)
+        val excluded = input.copy(categories = input.categories + Category("pending", "待確認款項", "#000000", reportingGroup = CategoryReportingGroup.EXCLUDED))
+        for (answer in listOf("""{"categoryId":"pending","reason":"排除"}""",
+            """{"newCategory":{"name":"待確認款項","reportingGroup":"EXCLUDED"},"reason":"排除"}""",
+            """{"categoryId":"food","unclassified":true,"reason":"矛盾"}""")) {
+            try { AiProtocol.parse(answer, excluded); fail("accepted $answer") } catch (_: AiClassificationException) { }
+        }
+    }
 }

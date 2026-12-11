@@ -24,6 +24,10 @@ fun featuresOf(transfer: Transfer): LocalClassificationFeatures {
     return LocalClassificationFeatures(transfer.accountId, transfer.amount.compareTo(0.0), identity, normalize(transfer.type.orEmpty()))
 }
 
+/** Merchant/counterparty identity plus amount direction; generic channel-only text has no key. */
+fun aiIdentityKey(transfer: Transfer): Pair<String, Int>? =
+    featuresOf(transfer).takeIf { it.identity.isNotEmpty() }?.let { it.identity to it.direction }
+
 fun bigrams(value: String): Set<String> = value.windowed(2).toSet()
 
 /** Only classifier-visible bank facts; balances, parser versions and raw documents are excluded. */

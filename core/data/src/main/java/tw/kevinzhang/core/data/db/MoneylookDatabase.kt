@@ -42,6 +42,7 @@ import tw.kevinzhang.core.data.model.ClassificationExecution
 
         tw.kevinzhang.core.data.model.AiClassificationState::class,
         tw.kevinzhang.core.data.model.AiClassificationWork::class,
+        tw.kevinzhang.core.data.model.AiIdentityDecision::class,
         AutoCategoryRule::class,
         AutoCategoryRuleTagCrossRef::class,
         AutoCategoryRuleCondition::class,
@@ -65,7 +66,7 @@ import tw.kevinzhang.core.data.model.ClassificationExecution
         ClassificationConditionEvaluation::class,
         ClassificationExecution::class,
     ],
-    version = 34,
+    version = 35,
     exportSchema = false,
 )
 @TypeConverters(AssetKindConverters::class)
