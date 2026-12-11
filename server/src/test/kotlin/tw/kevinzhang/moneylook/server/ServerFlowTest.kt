@@ -24,7 +24,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
+import io.ktor.http.Headers
+import tw.kevinzhang.core.data.db.CredentialProfileCsvCodec
+import tw.kevinzhang.core.data.db.CredentialProfileCsvExtension
+import tw.kevinzhang.core.data.db.CredentialProfileCsvFieldDefinition
 import tw.kevinzhang.core.data.model.AssetKind
+import tw.kevinzhang.core.data.model.CredentialProfile
 import tw.kevinzhang.core.data.model.InstalledExtension
 import tw.kevinzhang.extension_runtime.ExtensionCredential
 import tw.kevinzhang.extension_runtime.ExtensionRunner
@@ -33,7 +40,9 @@ import tw.kevinzhang.extension_runtime.data.CapturedSourceDocument
 import tw.kevinzhang.extension_runtime.data.SyncResult
 import tw.kevinzhang.extension_runtime.scriptSuccessResult
 import tw.kevinzhang.moneylook.server.web.AllowedHosts
+import tw.kevinzhang.moneylook.server.imports.CredentialImports
 import tw.kevinzhang.moneylook.server.web.BankWeb
+import tw.kevinzhang.moneylook.server.web.ImportWeb
 import tw.kevinzhang.moneylook.server.web.extensionKey
 import tw.kevinzhang.moneylook.sync.stableAccountId
 import tw.kevinzhang.moneylook.sync.stableTransferId
@@ -75,7 +84,7 @@ class ServerFlowTest {
     private fun server(block: suspend ServerFixture.(HttpClient) -> Unit) {
         val server = ServerFixture(folder.root.toPath(), runner).also { fixture = it }
         testApplication {
-            application { moneylook(AllowedHosts(8787, listOf("box.example.ts.net")), BankWeb(server.dao, server.box, server.sync)) }
+            application { moneylook(AllowedHosts(8787, listOf("box.example.ts.net")), BankWeb(server.dao, server.box, server.sync), ImportWeb(CredentialImports(server.dao, server.box))) }
             val client = createClient { followRedirects = false }
             server.block(client)
         }
@@ -178,6 +187,82 @@ class ServerFlowTest {
         assertEquals("credential_rejected", dao.profiles().single().lastRunStatus)
         assertTrue("帳號或密碼遭銀行拒絕" in client.page("/banks").bodyAsText())
         assertFalse(BODY in storedBytes())
+    }
+
+    private fun backup(vararg ids: String): String = CredentialProfileCsvCodec.encode(
+        ids.map { id ->
+            CredentialProfileCsvExtension(
+                extensionId = id,
+                extensionName = "範例銀行",
+                profile = CredentialProfile(
+                    extensionId = id,
+                    credential = """{"userId":"$USER_ID","password":"$PASSWORD"}""",
+                    scheduleEnabled = true,
+                    scheduleCron = "0 9 * * *",
+                    timezoneId = "Asia/Taipei",
+                ),
+                fields = listOf(
+                    CredentialProfileCsvFieldDefinition("userId", "使用者代號", "text", true),
+                    CredentialProfileCsvFieldDefinition("password", "密碼", "password", true),
+                ),
+            )
+        },
+    )
+
+    private suspend fun HttpClient.upload(csv: String, htmx: Boolean = false) = post("/imports/credentials") {
+        header(HttpHeaders.Host, HOST)
+        header(HttpHeaders.Origin, ORIGIN)
+        if (htmx) header("HX-Request", "true")
+        setBody(MultiPartFormDataContent(formData {
+            append("file", csv.toByteArray(), Headers.build {
+                append(HttpHeaders.ContentType, "text/csv")
+                append(HttpHeaders.ContentDisposition, "filename=\"backup.csv\"")
+            })
+        }))
+    }
+
+    @Test
+    fun anAndroidBackupIsPreviewedThenStoredOnlyAfterConfirmation() = server { client ->
+        val known = id("tw.example.alpha")
+        val csv = backup(known, "tw.example.gone::$EXTENSION_REPO_URL")
+
+        val uploaded = client.upload(csv)
+        assertEquals(HttpStatusCode.SeeOther, uploaded.status)
+        val preview = uploaded.headers[HttpHeaders.Location]!!
+        assertTrue(dao.profiles().isEmpty())
+
+        val page = client.page(preview).bodyAsText()
+        assertTrue("尚未安裝此擴充" in page)
+        assertFalse(PASSWORD in page || USER_ID in page)
+
+        val id = preview.substringAfterLast('/')
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/imports/$id/commit").status)
+        val stored = dao.profiles().single()
+        assertEquals(known, stored.extensionId)
+        assertFalse(stored.scheduleEnabled)
+        assertEquals("0 9 * * *", stored.scheduleCron)
+        assertEquals("""{"userId":"$USER_ID","password":"$PASSWORD"}""", box.open(stored.credential))
+        assertFalse(PASSWORD in storedBytes())
+        assertTrue("完成" in client.page(preview).bodyAsText())
+        assertEquals(HttpStatusCode.Conflict, client.submit("/imports/$id/commit").status)
+        assertTrue(runner.calls.isEmpty())
+    }
+
+    @Test
+    fun aCancelledOrUnreadableBackupChangesNothing() = server { client ->
+        val preview = client.upload(backup(id("tw.example.alpha"))).headers[HttpHeaders.Location]!!
+        client.submit("${preview}/cancel")
+        assertEquals(HttpStatusCode.NotFound, client.page(preview).status)
+
+        assertEquals(HttpStatusCode.UnprocessableEntity, client.upload("not a backup").status)
+        val htmx = client.upload("not a backup", htmx = true)
+        assertEquals(HttpStatusCode.OK, htmx.status)
+        assertTrue("import-error" in htmx.bodyAsText())
+        assertEquals(null, htmx.headers["HX-Redirect"])
+        assertTrue(dao.profiles().isEmpty())
+
+        val redirect = client.upload(backup(id("tw.example.alpha")), htmx = true)
+        assertTrue(redirect.headers["HX-Redirect"]!!.startsWith("/imports/"))
     }
 
     private companion object {

@@ -65,7 +65,7 @@ data class CredentialsView(
     val invalidField: String? = null,
 )
 
-private fun HTML.page(heading: String, back: String?, actions: FlowContent.() -> Unit = {}, content: FlowContent.() -> Unit) {
+internal fun HTML.page(heading: String, back: String?, actions: FlowContent.() -> Unit = {}, content: FlowContent.() -> Unit) {
     attributes["lang"] = "zh-Hant"
     head {
         meta(charset = "utf-8")
@@ -92,6 +92,10 @@ private fun HTML.page(heading: String, back: String?, actions: FlowContent.() ->
 }
 
 fun HTML.banksPage(view: BanksView) = page("銀行", back = null, actions = {
+    a(href = "/imports", classes = "icon-button") {
+        attributes["aria-label"] = "資料匯入"
+        icon(Icon.UPLOAD)
+    }
     if (view.banks.any { it.summary != null }) syncForm("scope", "all", "全部同步")
 }) { banksList(view) }
 
@@ -239,16 +243,17 @@ fun HTML.credentialsPage(view: CredentialsView) = page(view.name, back = "/banks
     }
 }
 
-fun HTML.notFoundPage() = page("找不到", back = "/banks") {}
+fun HTML.notFoundPage(title: String = "找不到", back: String = "/banks") = page(title, back = back) {}
 
-private enum class Icon(val paths: String) {
+internal enum class Icon(val paths: String) {
+    UPLOAD("""<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>"""),
     BACK("""<path d="m15 18-6-6 6-6"/>"""),
     REFRESH("""<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>"""),
     WALLET("""<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>"""),
     CARD("""<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>"""),
 }
 
-private fun FlowContent.icon(icon: Icon) {
+internal fun FlowContent.icon(icon: Icon) {
     span("icon") {
         unsafe {
             +"""<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon.paths}</svg>"""

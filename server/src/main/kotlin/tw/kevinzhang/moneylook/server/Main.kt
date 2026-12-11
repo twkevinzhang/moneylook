@@ -18,7 +18,9 @@ import tw.kevinzhang.moneylook.server.net.AddressPolicy
 import tw.kevinzhang.moneylook.server.net.EgressProxy
 import tw.kevinzhang.moneylook.server.sync.SyncService
 import tw.kevinzhang.moneylook.server.web.AllowedHosts
+import tw.kevinzhang.moneylook.server.imports.CredentialImports
 import tw.kevinzhang.moneylook.server.web.BankWeb
+import tw.kevinzhang.moneylook.server.web.ImportWeb
 import tw.kevinzhang.moneylook.server.web.installWebGuard
 import tw.kevinzhang.moneylook.sync.SyncResultPersister
 
@@ -60,13 +62,14 @@ fun main() {
     )
     // Loopback only; `tailscale serve` provides the tailnet HTTPS front.
     embeddedServer(CIO, port = port, host = "127.0.0.1") {
-        moneylook(AllowedHosts(port, remoteHosts), BankWeb(dao, box, sync))
+        moneylook(AllowedHosts(port, remoteHosts), BankWeb(dao, box, sync), ImportWeb(CredentialImports(dao, box)))
     }.start(wait = true)
 }
 
-fun Application.moneylook(hosts: AllowedHosts, web: BankWeb) {
+fun Application.moneylook(hosts: AllowedHosts, web: BankWeb, imports: ImportWeb) {
     installWebGuard(hosts)
     web.install(this)
+    imports.install(this)
 }
 
 private fun hasNetwork(): Boolean = runCatching { java.net.InetAddress.getByName("github.com") }.isSuccess

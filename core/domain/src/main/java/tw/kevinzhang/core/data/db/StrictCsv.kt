@@ -7,7 +7,7 @@ package tw.kevinzhang.core.data.db
  * This keeps malformed or polyglot input from being interpreted differently by another CSV
  * implementation before it is persisted.
  */
-internal object StrictCsv {
+object StrictCsv {
     fun parse(
         csv: String,
         maxChars: Int,
