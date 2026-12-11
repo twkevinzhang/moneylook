@@ -13,6 +13,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.server.testing.testApplication
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -42,6 +44,7 @@ import tw.kevinzhang.extension_runtime.scriptSuccessResult
 import tw.kevinzhang.moneylook.server.web.AllowedHosts
 import tw.kevinzhang.moneylook.server.web.ExportWeb
 import tw.kevinzhang.moneylook.server.web.ExtensionWeb
+import tw.kevinzhang.marketplace.sha256
 import tw.kevinzhang.moneylook.server.web.RuleWeb
 import tw.kevinzhang.moneylook.server.web.RunWeb
 import tw.kevinzhang.moneylook.server.imports.CredentialImports
@@ -69,6 +72,8 @@ import tw.kevinzhang.moneylook.server.web.ClassifyWeb
 import tw.kevinzhang.moneylook.server.web.HomeWeb
 import tw.kevinzhang.moneylook.server.web.LedgerWeb
 import tw.kevinzhang.moneylook.server.web.ImportWeb
+import tw.kevinzhang.moneylook.server.ServerFixture.Companion.REVISION
+import tw.kevinzhang.moneylook.server.web.enc
 import tw.kevinzhang.moneylook.server.web.extensionKey
 import tw.kevinzhang.moneylook.sync.stableAccountId
 import tw.kevinzhang.moneylook.sync.stableTransferId
@@ -121,7 +126,7 @@ class ServerFlowTest {
             RunWeb(server.database),
             ExportWeb(server.database, server.box),
             RuleWeb(server.database, ClassificationService(server.database)),
-            ExtensionWeb(server.database),
+            ExtensionWeb(server.database, server.installer),
         ) }
             val client = createClient { followRedirects = false }
             server.block(client)
@@ -476,6 +481,104 @@ class ServerFlowTest {
         assertEquals(HttpStatusCode.SeeOther, client.submit("/rules/reset").status)
         assertTrue(database.categoryDao().observeAll().first().none { it.id == "pay" })
         assertTrue(database.categoryDao().observeAll().first().isNotEmpty())
+    }
+
+    private val gamma = "tw.example.gamma::$EXTENSION_REPO_URL"
+
+    @Test
+    fun anExtensionIsInstalledFromARegisteredSourceAtTheCommitThatWasShown() = server { client ->
+        assertTrue("範例 gamma" in client.page("/extensions/browse?repo=${enc(EXTENSION_REPO_URL)}").bodyAsText())
+        val review = client.page("/extensions/review?repo=${enc(EXTENSION_REPO_URL)}&path=tw.example.gamma").bodyAsText()
+        val sha = script.toByteArray().sha256()
+        assertTrue(REVISION in review && sha in review && "密碼" in review)
+
+        val install = client.submit(
+            "/extensions/install",
+            "repo" to EXTENSION_REPO_URL, "path" to "tw.example.gamma", "revision" to REVISION, "sha256" to sha,
+        )
+        assertEquals(HttpStatusCode.SeeOther, install.status)
+        val installed = requireNotNull(dao.extension(gamma))
+        assertEquals(REVISION, installed.artifactRevision)
+        assertEquals(sha, installed.artifactSha256)
+        assertEquals(script, Files.readString(Path.of(installed.syncTriggerCachePath)))
+        assertTrue("範例 gamma" in client.page("/extensions").bodyAsText())
+    }
+
+    @Test
+    fun anInstallIsRefusedWhenTheScriptChangedAfterItWasReviewed() = server { client ->
+        val reviewedSha = script.toByteArray().sha256()
+        script = "(async () => { /* swapped */ })()"
+        val install = client.submit(
+            "/extensions/install",
+            "repo" to EXTENSION_REPO_URL, "path" to "tw.example.gamma", "revision" to REVISION, "sha256" to reviewedSha,
+        )
+        assertEquals(HttpStatusCode.BadRequest, install.status)
+        assertEquals(null, dao.extension(gamma))
+    }
+
+    @Test
+    fun aSourceMustBeConfirmedBeforeItsExtensionsCanBeBrowsedOrInstalled() = server { client ->
+        val other = "https://github.com/someone/else"
+        assertEquals(HttpStatusCode.BadRequest, client.page("/extensions/browse?repo=${enc(other)}").status)
+        assertEquals(
+            HttpStatusCode.BadRequest,
+            client.submit("/extensions/install", "repo" to other, "path" to "tw.example.gamma", "revision" to REVISION, "sha256" to "x").status,
+        )
+
+        val review = client.submit("/extensions/repos/review", "repo" to other)
+        assertTrue(review.bodyAsText().contains(other))
+        assertTrue(dao.repos().none { it.url == other })
+
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/extensions/repos", "repo" to other).status)
+        assertTrue(dao.repos().any { it.url == other })
+        assertEquals(HttpStatusCode.OK, client.page("/extensions/browse?repo=${enc(other)}").status)
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/extensions/repos/remove", "repo" to other).status)
+        assertTrue(dao.repos().none { it.url == other })
+    }
+
+    @Test
+    fun onlyGithubRepositoriesAreAccepted() = server { client ->
+        listOf("http://github.com/a/b", "https://gitlab.com/a/b", "https://raw.githubusercontent.com/a/b/main", "not a url").forEach { url ->
+            assertEquals(HttpStatusCode.BadRequest, client.submit("/extensions/repos/review", "repo" to url).status)
+            assertEquals(HttpStatusCode.BadRequest, client.submit("/extensions/repos", "repo" to url).status)
+        }
+        assertEquals(listOf(EXTENSION_REPO_URL), dao.repos().map { it.url })
+    }
+
+    @Test
+    fun removingAnExtensionDeletesItsSavedLoginButKeepsTheLedger() = server { client ->
+        val alpha = id("tw.example.alpha")
+        assertEquals(HttpStatusCode.SeeOther, save(client, "tw.example.alpha").status)
+        assertTrue(dao.profile(alpha) != null)
+        val script = Path.of(requireNotNull(dao.extension(alpha)).syncTriggerCachePath)
+
+        val confirm = client.page("/extensions/${extensionKey(alpha)}/remove").bodyAsText()
+        assertTrue("帳號密碼" in confirm)
+        assertTrue(dao.extension(alpha) != null)
+
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/extensions/${extensionKey(alpha)}/remove").status)
+        assertEquals(null, dao.extension(alpha))
+        assertEquals(null, dao.profile(alpha))
+        assertFalse(Files.exists(script))
+        assertTrue(dao.extension(id("tw.example.beta")) != null)
+    }
+
+    @Test
+    fun anExtensionUpdateReplacesTheScriptAndKeepsTheSavedLogin() = server { client ->
+        val sha = script.toByteArray().sha256()
+        suspend fun install(sha: String) = client.submit(
+            "/extensions/install",
+            "repo" to EXTENSION_REPO_URL, "path" to "tw.example.gamma", "revision" to REVISION, "sha256" to sha,
+        )
+        install(sha)
+        val first = Path.of(requireNotNull(dao.extension(gamma)).syncTriggerCachePath)
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/banks/${extensionKey(gamma)}/credentials", "f.userId" to USER_ID, "f.password" to PASSWORD).status)
+
+        script = "(async () => ({ accounts: [], v: 3 }))()"
+        assertEquals(HttpStatusCode.SeeOther, install(script.toByteArray().sha256()).status)
+        val second = Path.of(requireNotNull(dao.extension(gamma)).syncTriggerCachePath)
+        assertTrue(first != second && Files.exists(second) && !Files.exists(first))
+        assertTrue(dao.profile(gamma) != null)
     }
 
     @Test

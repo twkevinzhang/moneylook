@@ -15,6 +15,8 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.slf4j.LoggerFactory
 import tw.kevinzhang.moneylook.server.classify.ClassificationService
+import com.google.gson.Gson
+import tw.kevinzhang.marketplace.GitHubMarketplaceClient
 import tw.kevinzhang.moneylook.server.host.PlaywrightExtensionRunner
 import tw.kevinzhang.moneylook.server.net.AddressPolicy
 import tw.kevinzhang.moneylook.server.net.EgressProxy
@@ -36,12 +38,12 @@ import tw.kevinzhang.moneylook.server.web.installWebGuard
 import tw.kevinzhang.moneylook.sync.SyncResultPersister
 
 /**
- * MONEYLOOK_EXTENSIONS_DIR is required: a checkout of the published extension repository.
- * Optional: MONEYLOOK_DATA_DIR, MONEYLOOK_PORT, MONEYLOOK_ALLOWED_HOSTS (comma separated names that
+ * Extensions are installed from the web UI. Optional: MONEYLOOK_EXTENSIONS_DIR, a checkout of the
+ * published repository whose bundled banks are installed at start, MONEYLOOK_DATA_DIR, MONEYLOOK_PORT, MONEYLOOK_ALLOWED_HOSTS (comma separated names that
  * `tailscale serve` forwards).
  */
 fun main() {
-    val checkout = requireNotNull(System.getenv("MONEYLOOK_EXTENSIONS_DIR")) { "MONEYLOOK_EXTENSIONS_DIR is not set" }
+    val checkout = System.getenv("MONEYLOOK_EXTENSIONS_DIR")
     val dataDir = Path.of(System.getenv("MONEYLOOK_DATA_DIR") ?: "${System.getProperty("user.home")}/.moneylook-server")
     val port = System.getenv("MONEYLOOK_PORT")?.toInt() ?: 8787
     val remoteHosts = System.getenv("MONEYLOOK_ALLOWED_HOSTS").orEmpty().split(',').map(String::trim).filter(String::isNotEmpty)
@@ -52,7 +54,7 @@ fun main() {
     val dao = database.serverDao()
     runBlocking {
         database.seedClassificationIfEmpty()
-        LocalExtensions(Path.of(checkout), dataDir.resolve("extensions"), dao).install()
+        checkout?.let { LocalExtensions(Path.of(it), dataDir.resolve("extensions"), dao).install() }
     }
 
     val proxy = EgressProxy(AddressPolicy.PUBLIC_ONLY).start()
@@ -98,7 +100,15 @@ fun main() {
             RunWeb(database),
             ExportWeb(database, box),
             RuleWeb(database, classification),
-            ExtensionWeb(database),
+            ExtensionWeb(database, ExtensionInstaller(
+                GitHubMarketplaceClient(
+                    // A redirect could send the download to another host.
+                    OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build(),
+                    Gson(),
+                ),
+                dao,
+                dataDir.resolve("extensions"),
+            )),
         )
     }.start(wait = true)
 }

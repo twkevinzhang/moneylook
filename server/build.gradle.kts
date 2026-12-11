@@ -19,6 +19,7 @@ application {
 
 dependencies {
     implementation(project(":core:domain"))
+    implementation(project(":marketplace-core"))
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.html)

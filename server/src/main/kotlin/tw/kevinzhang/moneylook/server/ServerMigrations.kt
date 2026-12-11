@@ -53,3 +53,15 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         """CREATE TABLE IF NOT EXISTS `classification_local_evidence` (`transferId` TEXT NOT NULL, `source` TEXT NOT NULL, `reason` TEXT NOT NULL, PRIMARY KEY(`transferId`))""",
     )
 }
+
+/** Version 3 adds the list of trusted extension repositories, starting with the published one. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("CREATE TABLE IF NOT EXISTS `extension_repos` (`url` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, PRIMARY KEY(`url`))")
+        seedDefaultRepo(connection)
+    }
+}
+
+internal fun seedDefaultRepo(connection: SQLiteConnection) {
+    connection.execSQL("INSERT OR IGNORE INTO `extension_repos` (`url`, `addedAt`) VALUES ('$EXTENSION_REPO_URL', 0)")
+}

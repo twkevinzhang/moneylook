@@ -14,18 +14,12 @@
 
 ## 1. 架設 server
 
-取得程式碼與擴充：
+取得程式碼並啟動：
 
 ```bash
 git clone https://github.com/twkevinzhang/moneylook.git
-git clone https://github.com/twkevinzhang/moneylook-extensions.git
-```
-
-啟動，`MONEYLOOK_EXTENSIONS_DIR` 指向剛 clone 的擴充 repo：
-
-```bash
 cd moneylook
-MONEYLOOK_EXTENSIONS_DIR=../moneylook-extensions ./gradlew :server:run
+./gradlew :server:run
 ```
 
 看到 `Responding at http://127.0.0.1:8787` 即啟動完成。瀏覽器開 <http://127.0.0.1:8787>，首次為空白首頁：
@@ -34,7 +28,7 @@ MONEYLOOK_EXTENSIONS_DIR=../moneylook-extensions ./gradlew :server:run
 
 | 環境變數 | 預設 | 說明 |
 | --- | --- | --- |
-| `MONEYLOOK_EXTENSIONS_DIR` | 必填 | 擴充 repo 的本機 checkout |
+| `MONEYLOOK_EXTENSIONS_DIR` | 空 | 選填。擴充 repo 的本機 checkout；設了，啟動時會安裝其中的彰化銀行與台新銀行 |
 | `MONEYLOOK_DATA_DIR` | `~/.moneylook-server` | 資料庫 `moneylook.db` 與加密金鑰 `master.key` |
 | `MONEYLOOK_PORT` | `8787` | 監聽埠 |
 | `MONEYLOOK_ALLOWED_HOSTS` | 空 | 逗號分隔的遠端主機名稱，見下方「從手機連線」 |
@@ -43,7 +37,7 @@ MONEYLOOK_EXTENSIONS_DIR=../moneylook-extensions ./gradlew :server:run
 
 - 只監聽 `127.0.0.1`，網頁**沒有登入機制**。能連到這個埠的人就能看到並操作所有銀行資料。
 - 登入資料以 AES-GCM 加密存入資料庫，金鑰 `master.key` 在資料資料夾內、僅本人可讀。遺失 `master.key` 就無法解開已存的登入資料；備份時兩者要一起備份。
-- 擴充腳本拿得到完整帳密，且可連線任意公開網址。只安裝你信任的擴充。
+- 擴充腳本拿得到完整帳密，且可連線任意公開網址。只新增你信任的來源，只安裝你信任的擴充。能開啟網頁的人也能新增來源並安裝擴充。
 
 ### 從手機連線
 
@@ -51,20 +45,20 @@ MONEYLOOK_EXTENSIONS_DIR=../moneylook-extensions ./gradlew :server:run
 
 ```bash
 tailscale serve --bg 8787
-MONEYLOOK_ALLOWED_HOSTS=my-mac.tailnet-name.ts.net MONEYLOOK_EXTENSIONS_DIR=../moneylook-extensions ./gradlew :server:run
+MONEYLOOK_ALLOWED_HOSTS=my-mac.tailnet-name.ts.net ./gradlew :server:run
 ```
 
 不在清單內的 Host 一律回 403。
 
 ## 2. 安裝第一個擴充
 
-擴充在 server 啟動時，從 `MONEYLOOK_EXTENSIONS_DIR` 安裝；目前支援**彰化銀行**（`tw.com.chb`）與**台新銀行**（`tw.com.taishinbank`）。網頁沒有安裝按鈕，下一步確認安裝結果即可。
+開啟 **設定 → 擴充**（<http://127.0.0.1:8787/extensions>）。來源預設有官方的 `twkevinzhang/moneylook-extensions`：
 
-開啟 **設定 → 擴充**（<http://127.0.0.1:8787/extensions>），兩家銀行都在清單中就是安裝成功：
+1. 點來源，選要安裝的銀行（目前支援彰化銀行、台新銀行等）。
+2. 確認頁會列出 commit、腳本 SHA-256 與會讀取的欄位。按「確認安裝」後，server 會用同一個 commit 重新下載，腳本內容與確認時不同就拒絕安裝。
+3. 回到清單，銀行出現在「已安裝」就完成。
 
-<img src="docs/first-sync/02-extensions.png" width="280" alt="擴充清單">
-
-更新擴充：在擴充 repo 執行 `git pull`，然後重啟 server。
+更新：來源清單中顯示「更新」的銀行，重新走一次確認。新增其他來源：**擴充 → 新增來源**，貼上 `https://github.com/擁有者/repo`，確認後才會加入。移除擴充會一併刪除該銀行已儲存的登入資料，帳戶與交易明細保留。
 
 ## 3. 設定銀行登入
 

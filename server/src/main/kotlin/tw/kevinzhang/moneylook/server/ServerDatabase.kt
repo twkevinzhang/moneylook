@@ -2,12 +2,18 @@ package tw.kevinzhang.moneylook.server
 
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.Upsert
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import java.nio.file.Path
 import kotlinx.coroutines.Dispatchers
 import tw.kevinzhang.core.data.db.AccountDao
@@ -74,8 +80,9 @@ import tw.kevinzhang.core.data.model.TransferIngestionEvent
         ClassificationLearningClock::class,
         ClassificationFallbackRole::class,
         ClassificationLocalEvidence::class,
+        ExtensionRepo::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(AssetKindConverters::class, ClassificationConverters::class)
@@ -96,11 +103,18 @@ abstract class ServerDatabase : RoomDatabase() {
         fun open(file: Path): ServerDatabase =
             Room.databaseBuilder<ServerDatabase>(name = file.toAbsolutePath().toString())
                 .setDriver(BundledSQLiteDriver())
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addCallback(object : Callback() {
+                    override fun onCreate(connection: SQLiteConnection) = seedDefaultRepo(connection)
+                })
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()
     }
 }
+
+/** A GitHub repository the user trusts to publish extensions; installs are only offered from these. */
+@Entity(tableName = "extension_repos")
+data class ExtensionRepo(@PrimaryKey val url: String, val addedAt: Long)
 
 /** Method, status and URL of a captured response; the body is never loaded for a list. */
 data class DocumentRow(val stage: String, val method: String, val url: String, val statusCode: Int?)
@@ -117,6 +131,19 @@ interface ServerDao {
 
     @Upsert
     suspend fun upsertExtension(extension: InstalledExtension)
+
+    /** Removes the profile with it: credential_profiles cascades from installed_extensions. */
+    @Query("DELETE FROM installed_extensions WHERE id = :id")
+    suspend fun deleteExtension(id: String)
+
+    @Query("SELECT * FROM extension_repos ORDER BY addedAt, url")
+    suspend fun repos(): List<ExtensionRepo>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addRepo(repo: ExtensionRepo)
+
+    @Query("DELETE FROM extension_repos WHERE url = :url")
+    suspend fun deleteRepo(url: String)
 
     @Query("SELECT * FROM credential_profiles")
     suspend fun profiles(): List<CredentialProfile>
