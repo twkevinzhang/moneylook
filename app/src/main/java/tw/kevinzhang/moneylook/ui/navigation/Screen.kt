@@ -3,6 +3,7 @@ package tw.kevinzhang.moneylook.ui.navigation
 sealed class Screen(val route: String) {
     object Home : Screen("home")
     object GlobalLedger : Screen("ledger")
+    object Banks : Screen("banks")
     object ExcludedTransactions : Screen("ledger_excluded")
     object Marketplace : Screen("marketplace")
     object Settings : Screen("settings")

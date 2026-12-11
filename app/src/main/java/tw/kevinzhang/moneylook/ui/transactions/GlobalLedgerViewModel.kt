@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,8 +19,6 @@ import tw.kevinzhang.core.data.db.GlobalTransferListItem
 import tw.kevinzhang.core.data.db.TransferAnnotationDao
 import tw.kevinzhang.core.network.exchange.TwdExchangeRateRepository
 import java.time.LocalDate
-import java.time.YearMonth
-import java.util.Locale
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -51,29 +50,41 @@ class GlobalLedgerViewModel @Inject constructor(
         .map { selection: PeriodSelection -> selection.range }
         .distinctUntilChanged()
         .flatMapLatest { range: GlobalDateRange ->
-        transferAnnotationDao.observeGlobalBetween(range.startKey, range.endExclusiveKey)
+        transferAnnotationDao.observeGlobalBetween(range.startKey, range.endExclusiveKey).map { range to it }
     }
-    private val rawTrendItems = periodSelection
+    private val rawHistoryItems = periodSelection
         .map { selection: PeriodSelection -> selection.range }
         .distinctUntilChanged()
         .flatMapLatest { range: GlobalDateRange ->
-        val endMonth = YearMonth.from(range.endInclusive)
-        transferAnnotationDao.observeGlobalBetween(
-            endMonth.minusMonths(5).atDay(1).toString(),
-            endMonth.plusMonths(1).atDay(1).toString(),
-        )
-    }
+            val basis = comparisonBasis(range, today)
+            if (basis == null) {
+                flowOf(range to emptyList())
+            } else {
+                val history = baselineHistoryRange(basis)
+                transferAnnotationDao.observeGlobalBetween(history.startKey, history.endExclusiveKey)
+                    .map { range to it }
+            }
+        }
 
     val state: StateFlow<GlobalLedgerUiState> = combine(
-        combine(rawItems, rawTrendItems) { current, trend -> current to trend },
+        combine(rawItems, rawHistoryItems) { current, history -> current to history },
         periodSelection,
         filter,
         combine(activeTab, categoryDirection) { tab, direction -> tab to direction },
         exchangeRateState,
     ) { itemSets, currentPeriod, currentFilter, tabState, rates ->
-        val currentRange = currentPeriod.range
-        val allItems = itemSets.first.map { it.toGlobalLedgerItem(rates.ratesPerTwd) }
-        val trendItems = itemSets.second.map { it.toGlobalLedgerItem(rates.ratesPerTwd) }
+        // The range is the one the rows were loaded for, so the title never runs ahead of the data.
+        val (currentRange, currentRows) = itemSets.first
+        val (historyRange, historyRows) = itemSets.second
+        val allItems = currentRows.map { it.toGlobalLedgerItem(rates.ratesPerTwd) }
+        val historyItems = historyRows.map { it.toGlobalLedgerItem(rates.ratesPerTwd) }
+        val compared = ledgerComparison(
+            current = allItems,
+            history = historyItems,
+            filter = currentFilter,
+            basis = comparisonBasis(currentRange, today).takeIf { historyRange == currentRange },
+            direction = tabState.second,
+        )
         val sharedFilter = currentFilter.copy(direction = null)
         val sharedItems = filterGlobalLedger(allItems, sharedFilter)
         val reportItems = globalReportableTransactions(sharedItems)
@@ -87,7 +98,8 @@ class GlobalLedgerViewModel @Inject constructor(
             categoryDirection = tabState.second,
             allItems = allItems,
             items = visibleItems,
-            trendItems = globalReportableTransactions(filterGlobalLedger(trendItems, directionFilter)),
+            comparison = compared.comparison,
+            categoryDifferences = compared.categoryDifferences,
             summary = globalLedgerSummary(sharedItems),
             categories = globalCategorySummaries(reportItems, tabState.second),
             missingExchangeCurrencies = missingExchangeCurrencies(reportItems),
@@ -150,41 +162,3 @@ private data class PeriodSelection(
     val range: GlobalDateRange,
     val anchor: GlobalDateRange,
 )
-
-private fun GlobalTransferListItem.toGlobalLedgerItem(ratesPerTwd: Map<String, Double>) = GlobalLedgerItem(
-    transferId = transfer.id,
-    transactionDateTime = transfer.txnDateTime,
-    description = transfer.description,
-    memo = transfer.memo,
-    amount = transfer.amount,
-    userNote = annotation?.note.orEmpty(),
-    categoryId = category?.id,
-    categoryName = category?.name,
-    categoryReportingGroup = category?.reportingGroup,
-    categoryEmoji = category?.emoji,
-    categoryColor = category?.color,
-    tags = tags.map { GlobalTag(it.id, it.name) },
-    accountId = transfer.accountId,
-    accountName = accountName,
-    extensionId = transfer.extensionId,
-    extensionName = extensionName,
-    currency = currency,
-    accountKind = accountKind,
-    cardDisplayLabel = listOfNotNull(
-        cardDisplayName?.trim()?.takeIf(String::isNotBlank),
-        cardMaskedPan?.trim()?.takeIf(String::isNotBlank)
-            ?: cardLastFour?.takeIf { it.matches(Regex("\\d{4}")) }?.let { "•••• $it" },
-    ).joinToString(" · ").takeIf(String::isNotBlank),
-    status = transfer.status,
-    postingDateTime = transfer.postingDateTime,
-    amountTwd = transfer.amount.toTwd(currency, ratesPerTwd),
-)
-
-private fun Double.toTwd(currency: String, ratesPerTwd: Map<String, Double>): Double? {
-    if (!isFinite()) return null
-    val normalized = currency.trim().uppercase(Locale.ROOT)
-    val rate = if (normalized == "TWD") 1.0 else ratesPerTwd[normalized]
-    return rate?.takeIf { it.isFinite() && it > 0.0 }
-        ?.let { this / it }
-        ?.takeIf(Double::isFinite)
-}

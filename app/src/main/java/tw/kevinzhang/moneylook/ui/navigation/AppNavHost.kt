@@ -20,8 +20,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
-import tw.kevinzhang.moneylook.ui.analysis.GlobalLedgerAnalysisContent
 import tw.kevinzhang.moneylook.ui.home.ExtensionLedgerScreen
+import tw.kevinzhang.moneylook.ui.home.BankScreen
 import tw.kevinzhang.moneylook.ui.home.HomeScreen
 import tw.kevinzhang.moneylook.ui.home.SyncLogScreen
 import tw.kevinzhang.moneylook.ui.marketplace.ManageReposScreen
@@ -107,10 +107,35 @@ fun AppNavHost(navController: NavHostController) {
                         launchSingleTop = true
                     }
                 },
+                onNavigateToBanks = {
+                    navController.navigate(Screen.Banks.route) { launchSingleTop = true }
+                },
+                // No restoreState: the six-month chart opens the ledger on the current month.
+                onNavigateToLedgerTab = {
+                    navController.navigate(Screen.GlobalLedger.route) {
+                        launchSingleTop = true
+                        popUpTo(Screen.Home.route) { saveState = true }
+                    }
+                },
+            )
+        }
+        composable(Screen.Banks.route) { backStackEntry ->
+            // Shares the home view model so both pages show one sync state.
+            val homeEntry = remember(backStackEntry) {
+                navController.getBackStackEntry(Screen.Home.route)
+            }
+            BankScreen(
+                viewModel = hiltViewModel(homeEntry),
+                onNavigateUp = { navController.popBackStack() },
+                onNavigateToMarketplace = {
+                    navController.navigate(Screen.Marketplace.route) { launchSingleTop = true }
+                },
                 onNavigateToLedger = { accountId ->
                     navController.navigate(Screen.ExtensionLedger.route(accountId))
                 },
-                onNavigateToSyncLog = { extensionId -> navController.navigate(Screen.SyncLog.route(extensionId)) },
+                onNavigateToSyncLog = { extensionId ->
+                    navController.navigate(Screen.SyncLog.route(extensionId))
+                },
             )
         }
         composable(Screen.Marketplace.route) {
@@ -131,7 +156,6 @@ fun AppNavHost(navController: NavHostController) {
                 onNavigateToExcludedTransactions = {
                     navController.navigate(Screen.ExcludedTransactions.route)
                 },
-                analysisContent = { state -> GlobalLedgerAnalysisContent(state) },
             )
         }
         composable(Screen.ExcludedTransactions.route) { backStackEntry ->

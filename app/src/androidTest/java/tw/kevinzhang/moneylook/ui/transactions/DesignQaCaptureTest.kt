@@ -13,17 +13,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import tw.kevinzhang.core.data.model.CategoryReportingGroup
-import tw.kevinzhang.moneylook.ui.analysis.GlobalLedgerAnalysisContent
 import tw.kevinzhang.moneylook.ui.theme.MoneylookTheme
 import java.io.File
 import java.time.LocalDate
@@ -33,64 +29,6 @@ import java.time.LocalDate
 class DesignQaCaptureTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    @Test
-    fun captureAnalysisReferenceStates() {
-        val currentItems = listOf(
-            item("salary", "2026-07-05", 68_000.0, "薪資", CategoryReportingGroup.INCOME, "#43B96D"),
-            item("food", "2026-07-08", -18_420.0, "飲食", CategoryReportingGroup.EXPENSE, "#FB8C00"),
-            item("shopping", "2026-07-12", -7_860.0, "購物", CategoryReportingGroup.EXPENSE, "#42A5F5"),
-            item("cash", "2026-07-18", -3_240.0, "現金消費", CategoryReportingGroup.EXPENSE, "#66BB6A"),
-            item("uncategorized", "2026-07-20", -1_180.0, null, null, null),
-            item("transfer", "2026-07-21", -10_000.0, "帳戶移轉", CategoryReportingGroup.EXCLUDED, "#9E9E9E"),
-        )
-        val trendItems = listOf(
-            item("feb", "2026-02-03", 52_000.0, "薪資", CategoryReportingGroup.INCOME, "#43B96D"),
-            item("feb-expense", "2026-02-18", -48_000.0, "生活", CategoryReportingGroup.EXPENSE, "#FB8C00"),
-            item("mar", "2026-03-03", 59_000.0, "薪資", CategoryReportingGroup.INCOME, "#43B96D"),
-            item("mar-expense", "2026-03-18", -31_000.0, "生活", CategoryReportingGroup.EXPENSE, "#FB8C00"),
-            item("apr", "2026-04-03", 61_000.0, "薪資", CategoryReportingGroup.INCOME, "#43B96D"),
-            item("apr-expense", "2026-04-18", -35_000.0, "生活", CategoryReportingGroup.EXPENSE, "#FB8C00"),
-            item("may", "2026-05-03", 63_000.0, "薪資", CategoryReportingGroup.INCOME, "#43B96D"),
-            item("may-expense", "2026-05-18", -29_000.0, "生活", CategoryReportingGroup.EXPENSE, "#FB8C00"),
-            item("jun", "2026-06-03", 66_000.0, "薪資", CategoryReportingGroup.INCOME, "#43B96D"),
-            item("jun-expense", "2026-06-18", -33_000.0, "生活", CategoryReportingGroup.EXPENSE, "#FB8C00"),
-        ) + currentItems
-        val state = GlobalLedgerUiState(
-            dateRange = GlobalDateRange(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 22)),
-            activeTab = GlobalLedgerTab.ANALYSIS,
-            allItems = currentItems,
-            items = currentItems,
-            trendItems = trendItems,
-            summary = globalLedgerSummary(currentItems),
-        )
-
-        composeRule.setContent {
-            MoneylookTheme(darkTheme = false, dynamicColor = false) {
-                GlobalLedgerContent(
-                    state = state,
-                    onNavigateToTransaction = {},
-                    onSelectDateRange = {},
-                    onResetToThisMonth = {},
-                    onSetDateRange = { _, _ -> true },
-                    onSetQuery = {},
-                    onUpdateFilter = {},
-                    onClearFilters = {},
-                    onSelectTab = {},
-                    onSelectReportDirection = {},
-                    onCategoryClick = {},
-                    analysisContent = { GlobalLedgerAnalysisContent(it) },
-                    bottomBar = { QaBottomBar() },
-                )
-            }
-        }
-
-        composeRule.waitForIdle()
-        capture("design-qa-analysis-summary.png")
-        composeRule.onNodeWithTag("analysis-trend-chart").performScrollTo()
-        composeRule.waitForIdle()
-        capture("design-qa-analysis-trend.png")
-    }
 
     @Test
     fun captureCategoryAndDetailReferenceStates() {

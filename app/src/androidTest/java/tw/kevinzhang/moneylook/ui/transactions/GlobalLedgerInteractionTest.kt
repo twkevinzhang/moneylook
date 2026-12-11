@@ -1,11 +1,13 @@
 package tw.kevinzhang.moneylook.ui.transactions
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertHasNoClickAction
-import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
@@ -18,7 +20,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -34,21 +35,63 @@ class GlobalLedgerInteractionTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun datePagerRestoresAnOlderActiveMonthAtTheViewportCenter() {
-        val today = LocalDate.now()
-        val anchor = GlobalDateRange.thisMonth(today)
-        val activeRange = GlobalDateRange.month(YearMonth.from(today).minusMonths(2))
+    fun pagerShowsTheSelectedMonthTitleAndData() {
+        val range = GlobalDateRange.month(YearMonth.now().minusMonths(2))
+        setContent(mutableStateOf(GlobalLedgerUiState(dateRange = range, datePagerAnchor = GlobalDateRange.thisMonth(LocalDate.now()))))
 
+        composeRule.onNodeWithTag("ledger-month-title").assertTextEquals(range.label())
+        composeRule.onNodeWithTag("summary-expense").assertExists()
+    }
+
+    @Test
+    fun swipingAndArrowsSelectNeighbouringMonths() {
+        val today = LocalDate.now()
+        val thisMonth = GlobalDateRange.thisMonth(today)
+        val lastMonth = GlobalDateRange.month(YearMonth.from(today).minusMonths(1))
+        val state = mutableStateOf(GlobalLedgerUiState(dateRange = thisMonth))
+        setContent(state)
+
+        composeRule.onNodeWithTag("ledger-next-month").assertIsNotEnabled()
+        composeRule.onNodeWithTag("ledger-month-pager").performTouchInput { swipeRight() }
+        composeRule.waitUntil(timeoutMillis = 5_000) { state.value.dateRange == lastMonth }
+
+        composeRule.onNodeWithTag("ledger-next-month").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { state.value.dateRange == thisMonth }
+
+        composeRule.onNodeWithTag("ledger-prev-month").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { state.value.dateRange == lastMonth }
+
+        composeRule.onNodeWithTag("ledger-month-title").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { state.value.dateRange == thisMonth }
+    }
+
+    @Test
+    fun comparisonLineFollowsState() {
+        val range = GlobalDateRange.thisMonth(LocalDate.now())
+        val state = mutableStateOf(
+            GlobalLedgerUiState(
+                dateRange = range,
+                comparison = PeriodComparison(GlobalLedgerDirection.EXPENSE, 34_870.0, 24_600.0, 6, true),
+            ),
+        )
+        setContent(state)
+
+        composeRule.onNodeWithText("比過去 6 個月同期多花 $ 10,270").assertExists()
+        composeRule.runOnUiThread { state.value = state.value.copy(comparison = null) }
+        composeRule.onNodeWithTag("ledger-comparison").assertDoesNotExist()
+    }
+
+    private fun setContent(state: MutableState<GlobalLedgerUiState>) {
         composeRule.setContent {
             MoneylookTheme(darkTheme = false, dynamicColor = false) {
                 GlobalLedgerContent(
-                    state = GlobalLedgerUiState(
-                        dateRange = activeRange,
-                        datePagerAnchor = anchor,
-                    ),
+                    state = state.value,
                     onNavigateToTransaction = {},
-                    onSelectDateRange = {},
-                    onResetToThisMonth = {},
+                    onSelectDateRange = { state.value = state.value.copy(dateRange = it) },
+                    onResetToThisMonth = {
+                        val month = GlobalDateRange.thisMonth(LocalDate.now())
+                        state.value = state.value.copy(dateRange = month, datePagerAnchor = month)
+                    },
                     onSetDateRange = { _, _ -> true },
                     onSetQuery = {},
                     onUpdateFilter = {},
@@ -59,17 +102,6 @@ class GlobalLedgerInteractionTest {
                 )
             }
         }
-
-        composeRule.waitForIdle()
-        val activeNode = composeRule.onNodeWithTag("date-period-${activeRange.startKey}")
-        activeNode.assertIsSelected()
-        val pagerBounds = composeRule.onNodeWithTag("date-period-pager").getBoundsInRoot()
-        val activeBounds = activeNode.getBoundsInRoot()
-        assertEquals(
-            (pagerBounds.left.value + pagerBounds.right.value) / 2f,
-            (activeBounds.left.value + activeBounds.right.value) / 2f,
-            1f,
-        )
     }
 
     @Test
@@ -163,27 +195,6 @@ class GlobalLedgerInteractionTest {
         composeRule.onNodeWithText("選擇日期區間").assertExists()
         composeRule.onNodeWithText("取消").performClick()
 
-        val pager = globalDateRangePager(anchor, today)
-        val nextRange = pager.rangeAt(pager.selectedPage + 1)
-        composeRule.onNodeWithTag("date-period-pager").performTouchInput { swipeLeft() }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertEquals(anchor, state.value.dateRange) }
-        composeRule.onNodeWithTag("date-period-${nextRange.startKey}").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { state.value.dateRange == nextRange }
-        composeRule.onNodeWithTag("date-period-${nextRange.startKey}").assertIsSelected()
-
-        composeRule.onNodeWithContentDescription("回到本月").assertExists().performClick()
-        val thisMonth = GlobalDateRange.thisMonth(today)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            state.value.dateRange == thisMonth && state.value.datePagerAnchor == thisMonth
-        }
-        composeRule.onNodeWithContentDescription("回到本月").assertDoesNotExist()
-
-        composeRule.onNodeWithTag("date-period-pager").performTouchInput { swipeRight() }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("回到本月").assertExists().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("回到本月").assertDoesNotExist()
     }
 
     @Test

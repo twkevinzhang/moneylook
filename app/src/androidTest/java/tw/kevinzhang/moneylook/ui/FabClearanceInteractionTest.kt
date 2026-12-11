@@ -16,7 +16,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import tw.kevinzhang.core.data.model.CategoryReportingGroup
-import tw.kevinzhang.moneylook.ui.home.HomeScaffoldLayout
 import tw.kevinzhang.moneylook.ui.theme.MoneylookTheme
 import tw.kevinzhang.moneylook.ui.transactions.CategoryManagementContent
 import tw.kevinzhang.moneylook.ui.transactions.CategoryOption
@@ -78,40 +77,6 @@ class FabClearanceInteractionTest {
             item = composeRule.onNodeWithTag("classification-management-item-${tags.last().id}"),
             fab = composeRule.onNodeWithTag("classification-management-fab"),
             message = "標籤管理最後一列應可捲動到 FAB 上方",
-        )
-    }
-
-    @Test
-    fun homeLastCardCanScrollAboveSyncFab() {
-        val itemCount = 12
-        composeRule.setMoneylookContent {
-            HomeScaffoldLayout(
-                bottomBar = {
-                    Box(modifier = Modifier.fillMaxWidth().height(80.dp))
-                },
-                onNavigateToMarketplace = {},
-                onShowSyncDialog = {},
-            ) {
-                repeat(itemCount) { index ->
-                    item(key = "home-fixture-$index") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp)
-                                .testTag("home-fixture-$index"),
-                        )
-                    }
-                }
-            }
-        }
-
-        composeRule.onNodeWithTag("home-content-list")
-            .performScrollToIndex(itemCount - 1)
-
-        assertClearOfFab(
-            item = composeRule.onNodeWithTag("home-fixture-${itemCount - 1}"),
-            fab = composeRule.onNodeWithTag("home-sync-fab"),
-            message = "首頁最後一張卡片應可捲動到同步 FAB 上方",
         )
     }
 

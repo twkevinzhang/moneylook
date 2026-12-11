@@ -1,5 +1,10 @@
 package tw.kevinzhang.moneylook.ui.home
 
+import java.time.LocalDate
+import java.time.YearMonth
+import tw.kevinzhang.core.data.db.TransferAnnotationDao
+import tw.kevinzhang.core.network.exchange.TwdExchangeRateRepository
+import tw.kevinzhang.moneylook.ui.transactions.toGlobalLedgerItem
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -79,6 +84,12 @@ internal fun persistedSyncMessage(lastRunStatus: String?): String? =
         else -> null
     }
 
+internal fun mergedSyncState(
+    active: SyncState?,
+    inMemory: SyncState?,
+    lastRunStatus: String?,
+): SyncState = active ?: inMemory?.takeIf { it != SyncState.IDLE } ?: persistedSyncState(lastRunStatus)
+
 internal fun activeWorkSyncState(states: Iterable<WorkInfo.State>): SyncState? = when {
     states.any { it == WorkInfo.State.RUNNING } -> SyncState.SYNCING
     states.any { it == WorkInfo.State.ENQUEUED || it == WorkInfo.State.BLOCKED } -> SyncState.QUEUED
@@ -113,6 +124,11 @@ internal suspend fun handleSuccessfulSyncPersistence(
     }
 }
 
+private data class HomeExchangeRates(
+    val ratesPerTwd: Map<String, Double> = mapOf("TWD" to 1.0),
+    val loading: Boolean = true,
+)
+
 data class ExtensionSyncStatus(
     val extension: InstalledExtension,
     val syncState: SyncState = SyncState.IDLE,
@@ -145,6 +161,8 @@ class HomeViewModel @Inject constructor(
     private val credentialProfileDao: CredentialProfileDao,
     private val pendingSyncRequestDao: PendingSyncRequestDao,
     private val schedulerManager: SchedulerManager,
+    private val transferAnnotationDao: TransferAnnotationDao,
+    private val exchangeRateRepository: TwdExchangeRateRepository,
     gson: Gson,
 ) : ViewModel() {
 
@@ -260,9 +278,7 @@ class HomeViewModel @Inject constructor(
                 val activeState = active[ext.id]
                 ext.id to ExtensionSyncStatus(
                     extension = ext,
-                    syncState = activeState
-                        ?: current?.syncState
-                        ?: persistedSyncState(lastRunStatus),
+                    syncState = mergedSyncState(activeState, current?.syncState, lastRunStatus),
                     errorMessage = if (activeState != null) {
                         null
                     } else {
@@ -272,6 +288,49 @@ class HomeViewModel @Inject constructor(
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private val exchangeRates = MutableStateFlow(HomeExchangeRates())
+
+    /** Restarts on resubscription, so a new month is picked up after the app is reopened. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val dashboardItems = flow { emit(LocalDate.now()) }.flatMapLatest { today ->
+        val month = YearMonth.from(today)
+        transferAnnotationDao.observeGlobalBetween(
+            month.minusMonths(6).atDay(1).toString(),
+            month.plusMonths(1).atDay(1).toString(),
+        ).map { today to it }
+    }
+
+    val dashboard: StateFlow<HomeDashboardState> =
+        combine(accounts, dashboardItems, extensions, syncStatuses, exchangeRates) {
+                accounts, (today, rows), extensions, statuses, rates ->
+            homeDashboardState(
+                accounts = accounts,
+                items = rows.map { it.toGlobalLedgerItem(rates.ratesPerTwd) },
+                bank = bankSummary(extensions.map { it.id }, accounts, statuses),
+                ratesPerTwd = rates.ratesPerTwd,
+                ratesLoading = rates.loading,
+                today = today,
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            homeDashboardState(
+                accounts = emptyList(),
+                items = emptyList(),
+                bank = BankSummary(0, null, false),
+                ratesPerTwd = HomeExchangeRates().ratesPerTwd,
+                ratesLoading = true,
+                today = LocalDate.now(),
+            ),
+        )
+
+    init {
+        viewModelScope.launch {
+            val latest = exchangeRateRepository.latestRates()
+            exchangeRates.value = HomeExchangeRates(latest?.rates.orEmpty() + ("TWD" to 1.0), loading = false)
+        }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val scheduleStatuses: StateFlow<Map<String, ScheduleStatus>> = credentialProfiles

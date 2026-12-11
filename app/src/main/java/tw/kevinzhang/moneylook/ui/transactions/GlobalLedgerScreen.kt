@@ -2,12 +2,10 @@ package tw.kevinzhang.moneylook.ui.transactions
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,28 +16,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.LastPage
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,10 +61,11 @@ import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -72,31 +75,32 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import tw.kevinzhang.moneylook.ui.components.color
+import tw.kevinzhang.moneylook.ui.components.favorableColor
+import tw.kevinzhang.moneylook.ui.components.unfavorableColor
 
 @Composable
 fun GlobalLedgerScreen(
     onNavigateToTransaction: (String) -> Unit,
     onNavigateToCategoryTransactions: (String?) -> Unit,
     onNavigateToExcludedTransactions: () -> Unit,
-    analysisContent: @Composable (GlobalLedgerUiState) -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     viewModel: GlobalLedgerViewModel = hiltViewModel(),
 ) {
@@ -114,7 +118,6 @@ fun GlobalLedgerScreen(
         onSelectReportDirection = viewModel::selectReportDirection,
         onCategoryClick = onNavigateToCategoryTransactions,
         onExcludedSummaryClick = onNavigateToExcludedTransactions,
-        analysisContent = analysisContent,
         bottomBar = bottomBar,
     )
 }
@@ -271,7 +274,6 @@ fun GlobalLedgerContent(
     onSelectReportDirection: (GlobalLedgerDirection) -> Unit,
     onCategoryClick: (String?) -> Unit,
     onExcludedSummaryClick: () -> Unit = {},
-    analysisContent: @Composable (GlobalLedgerUiState) -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -362,18 +364,12 @@ fun GlobalLedgerContent(
         },
         bottomBar = bottomBar,
     ) { padding ->
-        LazyColumn(
+        LedgerMonthPager(
+            state = state,
+            onSelectDateRange = onSelectDateRange,
+            onResetToThisMonth = onResetToThisMonth,
             modifier = Modifier.fillMaxSize().padding(padding),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item("controls") {
-                GlobalLedgerControls(
-                    dateRange = state.dateRange,
-                    datePagerAnchor = state.datePagerAnchor,
-                    onSelectDateRange = onSelectDateRange,
-                    onResetToThisMonth = onResetToThisMonth,
-                )
-            }
             item("summary") {
                 GlobalSummaryCards(
                     summary = state.summary,
@@ -384,11 +380,13 @@ fun GlobalLedgerContent(
                     onExcludedSummaryClick = onExcludedSummaryClick,
                 )
             }
-            item("exchange-rate-notice") {
-                ExchangeRateNotice(
-                    loading = state.exchangeRatesLoading,
-                    hasMissingCurrencies = state.missingExchangeCurrencies.isNotEmpty(),
-                )
+            if (state.exchangeRatesLoading || state.missingExchangeCurrencies.isNotEmpty()) {
+                item("exchange-rate-notice") {
+                    ExchangeRateNotice(loading = state.exchangeRatesLoading)
+                }
+            }
+            state.comparison?.let { comparison ->
+                item("comparison") { ComparisonRow(comparison) }
             }
             item("tabs") {
                 GlobalTabs(selected = state.activeTab, onSelect = onSelectTab)
@@ -397,7 +395,13 @@ fun GlobalLedgerContent(
                 GlobalLedgerTab.CATEGORY -> {
                     if (state.categories.isEmpty()) item("empty-category") { GlobalEmptyState("這個條件下沒有可統計的收支分類") }
                     else items(state.categories, key = { "category-${it.id}-${it.name}" }) { category ->
-                        CategorySummaryRow(category, "TWD", onClick = { onCategoryClick(category.id) })
+                        CategorySummaryRow(
+                            item = category,
+                            currency = "TWD",
+                            difference = state.categoryDifferences[category.id],
+                            direction = state.categoryDirection,
+                            onClick = { onCategoryClick(category.id) },
+                        )
                     }
                 }
                 GlobalLedgerTab.DETAILS -> {
@@ -406,9 +410,8 @@ fun GlobalLedgerContent(
                         GlobalLedgerRow(item, onClick = { onNavigateToTransaction(item.transferId) })
                     }
                 }
-                GlobalLedgerTab.ANALYSIS -> item("analysis") { analysisContent(state) }
             }
-            item("bottom-space") { Spacer(Modifier.height(20.dp)) }
+            item("exchange-rate-source") { ExchangeRateSourceFooter() }
         }
     }
 
@@ -430,108 +433,71 @@ fun GlobalLedgerContent(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+/**
+ * One page per period. Only the page whose range matches the loaded state renders data, so the
+ * title a user sees always belongs to the rows below it.
+ */
 @Composable
-private fun GlobalLedgerControls(
-    dateRange: GlobalDateRange,
-    datePagerAnchor: GlobalDateRange,
+private fun LedgerMonthPager(
+    state: GlobalLedgerUiState,
     onSelectDateRange: (GlobalDateRange) -> Unit,
     onResetToThisMonth: () -> Unit,
+    modifier: Modifier = Modifier,
+    loadedContent: LazyListScope.() -> Unit,
 ) {
     val today = remember { LocalDate.now() }
-    val model = remember(datePagerAnchor, today) {
-        globalDateRangePager(datePagerAnchor, today)
+    val model = remember(state.datePagerAnchor, today) {
+        globalDateRangePager(state.datePagerAnchor, today)
     }
-    val activePage = remember(model, dateRange) {
-        model.activePageFor(dateRange) ?: model.selectedPage
-    }
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = activePage,
-    )
+    val activePage = model.activePageFor(state.dateRange) ?: model.selectedPage
+    val pagerState = key(model) { rememberPagerState(initialPage = activePage) { model.pageCount } }
     val scope = rememberCoroutineScope()
-    var settledCenterPage by remember(model, activePage) { mutableIntStateOf(activePage) }
+    val currentRange by rememberUpdatedState(state.dateRange)
+    val select by rememberUpdatedState(onSelectDateRange)
 
-    LaunchedEffect(model, activePage) {
-        listState.scrollToItem(activePage)
+    LaunchedEffect(pagerState, activePage) {
+        if (pagerState.currentPage != activePage && !pagerState.isScrollInProgress) {
+            pagerState.scrollToPage(activePage)
+        }
     }
-
-    LaunchedEffect(listState, model, activePage) {
-        snapshotFlow { listState.isScrollInProgress }
-            .distinctUntilChanged()
-            .filter { isScrolling -> !isScrolling }
-            .collect {
-                val layoutInfo = listState.layoutInfo
-                val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
-                settledCenterPage = layoutInfo.visibleItemsInfo
-                    .minByOrNull { item -> abs((item.offset + item.size / 2) - viewportCenter) }
-                    ?.index
-                    ?: activePage
+    LaunchedEffect(pagerState, model) {
+        snapshotFlow { pagerState.settledPage }
+            .drop(1)
+            .collect { page ->
+                val range = model.rangeAt(page)
+                if (range != currentRange) select(range)
             }
     }
 
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val pageWidth = maxWidth / 3
-        val showReturnToThisMonth = datePagerAnchor.isCustom || settledCenterPage != model.pageCount - 1
-        Box(Modifier.fillMaxWidth()) {
-            LazyRow(
-                state = listState,
-                modifier = Modifier.fillMaxWidth().testTag("date-period-pager"),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = pageWidth),
-                flingBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Center),
-                overscrollEffect = null,
-            ) {
-                items(
-                    count = model.pageCount,
-                    key = { page -> model.rangeAt(page).startKey },
-                ) { page ->
-                    val range = model.rangeAt(page)
-                    val selected = range == dateRange
-                    Column(
-                        modifier = Modifier
-                            .width(pageWidth)
-                            .heightIn(min = 48.dp)
-                            .testTag("date-period-${range.startKey}")
-                            .selectable(
-                                selected = selected,
-                                role = Role.Tab,
-                                onClick = {
-                                    scope.launch {
-                                        listState.animateScrollToItem(page)
-                                        onSelectDateRange(range)
-                                    }
-                                },
-                            ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = range.tabYearLabel(),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = range.tabDateRangeLabel(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Clip,
-                        )
+    HorizontalPager(
+        state = pagerState,
+        modifier = modifier.testTag("ledger-month-pager"),
+        key = { page -> model.rangeAt(page).startKey },
+        verticalAlignment = Alignment.Top,
+    ) { page ->
+        val range = model.rangeAt(page)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item("period") {
+                PeriodHeader(
+                    range = range,
+                    today = today,
+                    canGoBack = page > 0,
+                    canGoForward = page < model.pageCount - 1,
+                    onPrevious = { scope.launch { pagerState.animateScrollToPage(page - 1) } },
+                    onNext = { scope.launch { pagerState.animateScrollToPage(page + 1) } },
+                    onResetToThisMonth = onResetToThisMonth,
+                )
+            }
+            if (range == state.dateRange) {
+                loadedContent()
+            } else {
+                item("loading") {
+                    Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
-                }
-            }
-            if (showReturnToThisMonth) {
-                FilledTonalIconButton(
-                    onClick = {
-                        scope.launch {
-                            listState.scrollToItem(model.pageCount - 1)
-                            onResetToThisMonth()
-                        }
-                    },
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.LastPage, contentDescription = "回到本月")
                 }
             }
         }
@@ -539,17 +505,79 @@ private fun GlobalLedgerControls(
 }
 
 @Composable
-private fun ExchangeRateNotice(loading: Boolean, hasMissingCurrencies: Boolean) {
-    val text = when {
-        loading -> "正在取得最新匯率 · 匯率資料：ExchangeRate-API"
-        hasMissingCurrencies -> "統計已換算為 TWD · 部分幣別未計入 · 匯率資料：ExchangeRate-API"
-        else -> "統計已依最新匯率換算為 TWD · 匯率資料：ExchangeRate-API"
+private fun PeriodHeader(
+    range: GlobalDateRange,
+    today: LocalDate,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onResetToThisMonth: () -> Unit,
+) {
+    val canReset = range != GlobalDateRange.thisMonth(today)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPrevious, enabled = canGoBack, modifier = Modifier.testTag("ledger-prev-month")) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "上個月")
+            }
+            Text(
+                text = if (range.isCustom) "自訂區間" else range.label(),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clickable(enabled = canReset, onClickLabel = "回到本月", onClick = onResetToThisMonth)
+                    .wrapContentHeight()
+                    .testTag("ledger-month-title"),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            IconButton(onClick = onNext, enabled = canGoForward, modifier = Modifier.testTag("ledger-next-month")) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "下個月")
+            }
+        }
+        Text(
+            text = monthSubtitle(range, today),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
+}
+
+@Composable
+private fun ComparisonRow(comparison: PeriodComparison) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("ledger-comparison"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(10.dp).background(comparison.tone.color(), CircleShape))
+        Text(comparisonText(comparison), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun ExchangeRateNotice(loading: Boolean) {
     Text(
-        text = text,
+        text = if (loading) "正在取得最新匯率" else "部分幣別未計入",
         modifier = Modifier.padding(horizontal = 16.dp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Attribution required by the exchange-rate provider. */
+@Composable
+private fun ExchangeRateSourceFooter() {
+    Text(
+        text = "匯率資料：ExchangeRate-API",
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
     )
 }
 
@@ -564,9 +592,14 @@ private fun GlobalSummaryCards(
 ) {
     Column(Modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.End) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SummaryCard("收入", summary.income, currency, MaterialTheme.colorScheme.primary, selectedDirection == GlobalLedgerDirection.INCOME, onIncome, Modifier.weight(1f).testTag("summary-income"))
-            SummaryCard("支出", summary.expense, currency, MaterialTheme.colorScheme.error, selectedDirection == GlobalLedgerDirection.EXPENSE, onExpense, Modifier.weight(1f).testTag("summary-expense"))
+            SummaryCard("收入", summary.income, currency, favorableColor(), selectedDirection == GlobalLedgerDirection.INCOME, onIncome, Modifier.weight(1f).testTag("summary-income"))
+            SummaryCard("支出", summary.expense, currency, unfavorableColor(), selectedDirection == GlobalLedgerDirection.EXPENSE, onExpense, Modifier.weight(1f).testTag("summary-expense"))
         }
+        Text(
+            text = "結餘 ${globalMoney(summary.net, currency)}",
+            modifier = Modifier.padding(top = 8.dp).testTag("summary-net"),
+            style = MaterialTheme.typography.titleSmall,
+        )
         if (summary.excludedCount > 0) {
             TextButton(
                 onClick = onExcludedSummaryClick,
@@ -614,12 +647,17 @@ private fun GlobalTabs(selected: GlobalLedgerTab, onSelect: (GlobalLedgerTab) ->
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected == GlobalLedgerTab.CATEGORY, { onSelect(GlobalLedgerTab.CATEGORY) }, { Text("分類") }, Modifier.weight(1f))
         FilterChip(selected == GlobalLedgerTab.DETAILS, { onSelect(GlobalLedgerTab.DETAILS) }, { Text("明細") }, Modifier.weight(1f))
-        FilterChip(selected == GlobalLedgerTab.ANALYSIS, { onSelect(GlobalLedgerTab.ANALYSIS) }, { Text("分析") }, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun CategorySummaryRow(item: GlobalCategorySummary, currency: String, onClick: () -> Unit) {
+private fun CategorySummaryRow(
+    item: GlobalCategorySummary,
+    currency: String,
+    difference: Double?,
+    direction: GlobalLedgerDirection,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -633,7 +671,15 @@ private fun CategorySummaryRow(item: GlobalCategorySummary, currency: String, on
         Spacer(Modifier.width(14.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(globalMoney(item.amount, currency), fontWeight = FontWeight.Bold)
-            Text("${(item.percentage * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (difference == null) {
+                Text("${(item.percentage * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text(
+                    signedAmount(difference),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = comparisonTone(difference, direction).color(),
+                )
+            }
         }
     }
 }
@@ -641,8 +687,8 @@ private fun CategorySummaryRow(item: GlobalCategorySummary, currency: String, on
 @Composable
 fun GlobalLedgerRow(item: GlobalLedgerItem, onClick: () -> Unit) {
     val amountColor = when (globalLedgerAmountTone(item)) {
-        GlobalLedgerAmountTone.POSITIVE -> MaterialTheme.colorScheme.primary
-        GlobalLedgerAmountTone.NEGATIVE -> MaterialTheme.colorScheme.error
+        GlobalLedgerAmountTone.POSITIVE -> favorableColor()
+        GlobalLedgerAmountTone.NEGATIVE -> unfavorableColor()
         GlobalLedgerAmountTone.MUTED -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
@@ -807,6 +853,15 @@ private fun GlobalDateRangeDialog(range: GlobalDateRange, onDismiss: () -> Unit,
             DateRangePicker(state = pickerState, title = { Text("選擇日期區間") })
             validationMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
         }
+    }
+}
+
+private fun signedAmount(amount: Double): String {
+    val magnitude = String.format("%,.0f", abs(amount))
+    return when {
+        magnitude == "0" -> "0"
+        amount > 0 -> "+$magnitude"
+        else -> "−$magnitude"
     }
 }
 

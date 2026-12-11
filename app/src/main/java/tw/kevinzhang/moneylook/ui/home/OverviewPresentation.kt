@@ -5,9 +5,8 @@ import tw.kevinzhang.core.data.model.AssetKind
 import java.util.Locale
 
 /**
- * A per-currency overview deliberately avoids converting currencies.  The app
- * has no exchange-rate source, so combining TWD and foreign balances would be
- * misleading.
+ * Per-currency totals in original units. The home screen converts them to one TWD net worth
+ * (see netWorthPresentation) and shows these as the breakdown behind it.
  */
 data class CurrencyOverviewPresentation(
     val currency: String,
@@ -23,8 +22,6 @@ data class HomeOverviewPresentation(
 ) {
     val hasAccounts: Boolean get() = currencies.isNotEmpty()
 }
-
-enum class OverviewSection { ASSETS, LIABILITIES }
 
 fun homeOverviewPresentation(
     accounts: List<Account>,

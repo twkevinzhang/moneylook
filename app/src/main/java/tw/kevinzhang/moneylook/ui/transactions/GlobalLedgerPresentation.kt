@@ -1,6 +1,7 @@
 package tw.kevinzhang.moneylook.ui.transactions
 
 import tw.kevinzhang.core.data.model.AssetKind
+import tw.kevinzhang.core.data.db.GlobalTransferListItem
 import tw.kevinzhang.core.data.model.CategoryReportingGroup
 import java.time.LocalDate
 import java.time.YearMonth
@@ -63,7 +64,7 @@ enum class GlobalCreditCardTransactionStatus(val label: String) {
 }
 enum class GlobalCategoryAssignment { ALL, CATEGORIZED, UNCATEGORIZED }
 /** Tabs live inside the single global-ledger destination, not in bottom navigation. */
-enum class GlobalLedgerTab { CATEGORY, DETAILS, ANALYSIS }
+enum class GlobalLedgerTab { CATEGORY, DETAILS }
 
 data class GlobalDateRange(
     val startInclusive: LocalDate,
@@ -79,17 +80,6 @@ data class GlobalDateRange(
     } else {
         "${startInclusive.year} 年 ${startInclusive.monthValue} 月"
     }
-
-    /** First line of a date pager tab. Cross-year custom ranges retain both years. */
-    fun tabYearLabel(): String = if (startInclusive.year == endInclusive.year) {
-        startInclusive.year.toString()
-    } else {
-        "${startInclusive.year}–${endInclusive.year}"
-    }
-
-    /** Second line of a date pager tab; calendar months deliberately show their full range. */
-    fun tabDateRangeLabel(): String =
-        "${startInclusive.monthValue}/${startInclusive.dayOfMonth}–${endInclusive.monthValue}/${endInclusive.dayOfMonth}"
 
     companion object {
         fun thisMonth(today: LocalDate): GlobalDateRange = month(YearMonth.from(today))
@@ -239,8 +229,8 @@ data class GlobalLedgerUiState(
     val categoryDirection: GlobalLedgerDirection = GlobalLedgerDirection.EXPENSE,
     val allItems: List<GlobalLedgerItem> = emptyList(),
     val items: List<GlobalLedgerItem> = emptyList(),
-    /** Six calendar months ending in the current period's end month, for the Analysis tab. */
-    val trendItems: List<GlobalLedgerItem> = emptyList(),
+    val comparison: PeriodComparison? = null,
+    val categoryDifferences: Map<String?, Double> = emptyMap(),
     val summary: GlobalLedgerSummary = GlobalLedgerSummary(),
     val categories: List<GlobalCategorySummary> = emptyList(),
     val missingExchangeCurrencies: List<String> = emptyList(),
@@ -451,4 +441,42 @@ fun globalLedgerDate(value: String): LocalDate? = try {
     LocalDate.parse(value.take(10))
 } catch (_: DateTimeParseException) {
     null
+}
+
+internal fun GlobalTransferListItem.toGlobalLedgerItem(ratesPerTwd: Map<String, Double>) = GlobalLedgerItem(
+    transferId = transfer.id,
+    transactionDateTime = transfer.txnDateTime,
+    description = transfer.description,
+    memo = transfer.memo,
+    amount = transfer.amount,
+    userNote = annotation?.note.orEmpty(),
+    categoryId = category?.id,
+    categoryName = category?.name,
+    categoryReportingGroup = category?.reportingGroup,
+    categoryEmoji = category?.emoji,
+    categoryColor = category?.color,
+    tags = tags.map { GlobalTag(it.id, it.name) },
+    accountId = transfer.accountId,
+    accountName = accountName,
+    extensionId = transfer.extensionId,
+    extensionName = extensionName,
+    currency = currency,
+    accountKind = accountKind,
+    cardDisplayLabel = listOfNotNull(
+        cardDisplayName?.trim()?.takeIf(String::isNotBlank),
+        cardMaskedPan?.trim()?.takeIf(String::isNotBlank)
+            ?: cardLastFour?.takeIf { it.matches(Regex("\\d{4}")) }?.let { "•••• $it" },
+    ).joinToString(" · ").takeIf(String::isNotBlank),
+    status = transfer.status,
+    postingDateTime = transfer.postingDateTime,
+    amountTwd = transfer.amount.toTwd(currency, ratesPerTwd),
+)
+
+private fun Double.toTwd(currency: String, ratesPerTwd: Map<String, Double>): Double? {
+    if (!isFinite()) return null
+    val normalized = currency.trim().uppercase(Locale.ROOT)
+    val rate = if (normalized == "TWD") 1.0 else ratesPerTwd[normalized]
+    return rate?.takeIf { it.isFinite() && it > 0.0 }
+        ?.let { this / it }
+        ?.takeIf(Double::isFinite)
 }
