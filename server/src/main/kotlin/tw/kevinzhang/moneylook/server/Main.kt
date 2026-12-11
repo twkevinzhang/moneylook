@@ -97,7 +97,7 @@ fun main() {
             ClassifyWeb(database),
             LedgerWeb(database),
             HomeWeb(database),
-            RunWeb(database),
+            RunWeb(database, box),
             ExportWeb(database, box),
             RuleWeb(database, classification),
             ExtensionWeb(database, ExtensionInstaller(

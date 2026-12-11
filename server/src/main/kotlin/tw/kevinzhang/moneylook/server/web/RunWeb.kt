@@ -12,6 +12,7 @@ import java.time.format.DateTimeFormatter
 import tw.kevinzhang.core.data.model.IngestionRun
 import tw.kevinzhang.core.data.model.IngestionStatus
 import tw.kevinzhang.core.data.model.IngestionTrigger
+import tw.kevinzhang.moneylook.server.SecretBox
 import tw.kevinzhang.moneylook.server.ServerDatabase
 
 private const val RUNS_PER_PAGE = 20
@@ -19,7 +20,7 @@ private val TAIPEI: ZoneId = ZoneId.of("Asia/Taipei")
 private val STAMP = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm")
 
 /** Diagnostic history of each bank's runs, newest first; response bodies are never shown. */
-class RunWeb(private val db: ServerDatabase) {
+class RunWeb(private val db: ServerDatabase, private val box: SecretBox) {
     fun install(application: Application) = application.routing {
         get("/banks/{extKey}/sync-runs") {
             val extensionId = call.parameters["extKey"]?.let(::extensionId)
@@ -46,9 +47,9 @@ class RunWeb(private val db: ServerDatabase) {
                 tone = tone(run.status),
                 summary = "${stamp(run)} · ${triggerLabel(run.trigger)} · 版本 ${run.extensionVersion}" +
                     if (run.status == IngestionStatus.FAILED) "" else " · ${detail(run)}",
-                failureMessage = run.failureMessage?.takeIf { it.isNotBlank() },
-                stack = run.failureStack?.takeIf { it.isNotBlank() },
-                diagnostic = run.failureDiagnosticJson?.takeIf { it.isNotBlank() },
+                failureMessage = run.failureMessage?.takeIf { it.isNotBlank() }?.let { readableFailure(box, it) },
+                stack = run.failureStack?.takeIf { it.isNotBlank() }?.let { readableFailure(box, it) },
+                diagnostic = run.failureDiagnosticJson?.takeIf { it.isNotBlank() }?.let { readableFailure(box, it) },
                 documents = documents,
             )
             call.respondHtml { runDetailPage(view) }
@@ -84,3 +85,7 @@ class RunWeb(private val db: ServerDatabase) {
     /** Query strings can carry session tokens, so only the path is kept. */
     private fun path(url: String) = runCatching { URI(url).path.takeUnless { it.isNullOrEmpty() } ?: "/" }.getOrDefault("/")
 }
+
+/** Earlier versions sealed failure text; those rows are opened here, anything else is shown as is. */
+internal fun readableFailure(box: SecretBox, text: String): String =
+    if (text.startsWith("v1:")) runCatching { box.open(text) }.getOrDefault(text) else text

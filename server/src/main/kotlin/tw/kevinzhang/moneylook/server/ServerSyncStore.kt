@@ -15,8 +15,8 @@ import tw.kevinzhang.core.data.model.Transfer
 import tw.kevinzhang.core.data.model.TransferFieldObservation
 
 /**
- * Seals response contents and failure diagnostics before they reach the database; the snapshot
- * merge itself stays in the shared DAO.
+ * Seals response contents and card data before they reach the database; the snapshot merge itself
+ * stays in the shared DAO. Failure text is stored as is, so a failed run can be read and debugged.
  */
 class ServerSyncStore(
     private val delegate: TransferSyncStore,
@@ -58,15 +58,12 @@ class ServerSyncStore(
         origin: String,
         message: String,
         stack: String,
-    ) = delegate.updateClassificationFailure(runId, completedAt, origin, box.seal(message), box.seal(stack))
+    ) = delegate.updateClassificationFailure(runId, completedAt, origin, message, stack)
 
     private fun IngestionContext.sealed(): IngestionContext = copy(
         sourceDocuments = sourceDocuments.map { it.sealed() },
         // Observations repeat raw bank values, including a full card number if one was returned.
         fieldObservations = fieldObservations.map { it.sealed() },
-        failureMessage = failureMessage?.let(box::seal),
-        failureStack = failureStack?.let(box::seal),
-        failureDiagnosticJson = failureDiagnosticJson?.let(box::seal),
     )
 
     private fun CreditCardInstrument.sealed(): CreditCardInstrument = copy(

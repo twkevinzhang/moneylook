@@ -74,6 +74,7 @@ import tw.kevinzhang.moneylook.server.web.LedgerWeb
 import tw.kevinzhang.moneylook.server.web.ImportWeb
 import tw.kevinzhang.moneylook.server.ServerFixture.Companion.REVISION
 import tw.kevinzhang.moneylook.server.web.enc
+import tw.kevinzhang.moneylook.server.web.readableFailure
 import tw.kevinzhang.moneylook.server.web.extensionKey
 import tw.kevinzhang.moneylook.sync.stableAccountId
 import tw.kevinzhang.moneylook.sync.stableTransferId
@@ -123,7 +124,7 @@ class ServerFlowTest {
             ClassifyWeb(server.database),
             LedgerWeb(server.database, today = { java.time.LocalDate.of(2026, 12, 12) }),
             HomeWeb(server.database, today = { java.time.LocalDate.of(2026, 12, 12) }),
-            RunWeb(server.database),
+            RunWeb(server.database, server.box),
             ExportWeb(server.database, server.box),
             RuleWeb(server.database, ClassificationService(server.database)),
             ExtensionWeb(server.database, server.installer),
@@ -229,7 +230,27 @@ class ServerFlowTest {
 
         assertEquals("credential_rejected", dao.profiles().single().lastRunStatus)
         assertTrue("帳號或密碼遭銀行拒絕" in client.page("/banks").bodyAsText())
-        assertFalse(BODY in storedBytes())
+        assertFalse(PASSWORD in storedBytes())
+    }
+
+    @Test
+    fun aFailedRunKeepsItsErrorTextReadableInTheDatabaseAndOnItsPage() = server { client ->
+        save(client, "tw.example.alpha")
+        runner.outcome = { SyncResult.Error("extension script failed", code = "UNKNOWN", rawMessage = BODY) }
+        client.submit("/sync-jobs", "scope" to "all")
+        awaitIdle()
+
+        val run = dao.runs(id("tw.example.alpha"), 1, 0).single()
+        assertTrue(BODY in storedBytes())
+        assertTrue(BODY in client.page("/sync-runs/${extensionKey(run.id)}").bodyAsText())
+    }
+
+    @Test
+    fun errorTextSealedByEarlierVersionsIsStillReadable() {
+        val box = SecretBox(folder.root.toPath().resolve("legacy.key"))
+        assertEquals("舊的錯誤", readableFailure(box, box.seal("舊的錯誤")))
+        assertEquals("新的錯誤", readableFailure(box, "新的錯誤"))
+        assertEquals("v1:不是密文", readableFailure(box, "v1:不是密文"))
     }
 
     private fun backup(vararg ids: String): String = CredentialProfileCsvCodec.encode(
