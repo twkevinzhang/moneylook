@@ -205,3 +205,14 @@ pre.code { overflow-x: auto; padding: 12px; border-radius: 8px; background: var(
 .failed-text { color: var(--error, #ba1a1a); }
 .figure.small { font-size: 20px; }
 .bank-login { gap: 16px; }
+
+.search { margin: 8px 0; }
+.search input { width: 100%; height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid var(--outline); border-radius: 8px; background: transparent; font: inherit; }
+.filter-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.filter-row .tabs { flex: 1; }
+.button.on { border-color: var(--primary); background: var(--secondary-container); }
+.row.rule { align-items: center; }
+.row.rule a.grow { display: block; padding: 8px 0; color: inherit; text-decoration: none; }
+.row.rule form { margin: 0; }
+.noscript { display: none; }
+.section-actions { margin-top: 16px; }

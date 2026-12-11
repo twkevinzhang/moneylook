@@ -16,6 +16,7 @@ import io.ktor.server.testing.testApplication
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +41,7 @@ import tw.kevinzhang.extension_runtime.data.SyncResult
 import tw.kevinzhang.extension_runtime.scriptSuccessResult
 import tw.kevinzhang.moneylook.server.web.AllowedHosts
 import tw.kevinzhang.moneylook.server.web.ExportWeb
+import tw.kevinzhang.moneylook.server.web.RuleWeb
 import tw.kevinzhang.moneylook.server.web.RunWeb
 import tw.kevinzhang.moneylook.server.imports.CredentialImports
 import tw.kevinzhang.moneylook.server.imports.RuleImports
@@ -117,6 +119,7 @@ class ServerFlowTest {
             HomeWeb(server.database, today = { java.time.LocalDate.of(2026, 12, 12) }),
             RunWeb(server.database),
             ExportWeb(server.database, server.box),
+            RuleWeb(server.database, ClassificationService(server.database)),
         ) }
             val client = createClient { followRedirects = false }
             server.block(client)
@@ -451,6 +454,25 @@ class ServerFlowTest {
         assertEquals(HttpStatusCode.OK, client.submit("/exports/rules").status)
         assertEquals(HttpStatusCode.Forbidden, client.submit("/exports/credentials", origin = "https://evil.example").status)
         assertEquals(HttpStatusCode.Forbidden, client.submit("/exports/transactions", origin = null).status)
+    }
+
+    @Test
+    fun aRuleCanBeCreatedToggledAndDeletedAndResetRestoresTheBundledCatalog() = server { client ->
+        ledgerData()
+        assertEquals(HttpStatusCode.UnprocessableEntity, client.submit("/rules", "name" to "", "contains" to "x", "category" to "food", "sign" to "any").status)
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/rules", "name" to "午餐", "contains" to "交易2", "category" to "food", "sign" to "expense", "enabled" to "1").status)
+        val rule = database.ruleDao().getEnabledInPriorityOrder().single { it.rule.name == "午餐" }
+        assertEquals("food", rule.rule.categoryId)
+        assertTrue("午餐" in client.page("/rules").bodyAsText())
+        assertTrue("午餐" !in client.page("/rules?disabled=1").bodyAsText())
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/rules/${extensionKey(rule.rule.id)}/enabled", "enabled" to "0").status)
+        assertTrue("午餐" in client.page("/rules?disabled=1").bodyAsText())
+        assertEquals(HttpStatusCode.OK, client.page("/rules?group=source&q=%E5%8D%88").status)
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/rules/${extensionKey(rule.rule.id)}/delete").status)
+        assertTrue(database.ruleDao().observeAll().first().none { it.rule.id == rule.rule.id })
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/rules/reset").status)
+        assertTrue(database.categoryDao().observeAll().first().none { it.id == "pay" })
+        assertTrue(database.categoryDao().observeAll().first().isNotEmpty())
     }
 
     @Test
