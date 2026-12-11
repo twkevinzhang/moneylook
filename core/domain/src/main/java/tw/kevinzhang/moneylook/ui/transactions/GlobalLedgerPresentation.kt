@@ -443,7 +443,7 @@ fun globalLedgerDate(value: String): LocalDate? = try {
     null
 }
 
-internal fun GlobalTransferListItem.toGlobalLedgerItem(ratesPerTwd: Map<String, Double>) = GlobalLedgerItem(
+fun GlobalTransferListItem.toGlobalLedgerItem(ratesPerTwd: Map<String, Double>) = GlobalLedgerItem(
     transferId = transfer.id,
     transactionDateTime = transfer.txnDateTime,
     description = transfer.description,
