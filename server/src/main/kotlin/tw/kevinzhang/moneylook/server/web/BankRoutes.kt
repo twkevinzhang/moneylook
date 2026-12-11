@@ -52,7 +52,6 @@ class BankWeb(
     private val codec = CredentialJsonCodec(Gson())
 
     fun install(application: Application) = application.routing {
-        get("/") { call.respondRedirect("/banks") }
         get("/banks") {
             val view = banks()
             call.response.header(HttpHeaders.Vary, "HX-Request")

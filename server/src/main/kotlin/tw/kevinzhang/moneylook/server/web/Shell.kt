@@ -1,5 +1,7 @@
 package tw.kevinzhang.moneylook.server.web
 
+import io.ktor.server.response.header
+import io.ktor.server.response.respondText
 import kotlinx.html.BODY
 import kotlinx.html.FlowContent
 import kotlinx.html.a
@@ -41,4 +43,10 @@ internal fun FlowContent.linkRow(href: String, title: String, detail: String? = 
 
 internal fun FlowContent.emptyState(text: String) {
     div("empty") { +text }
+}
+
+/** A POST is answered with 303 so the browser follows with GET. */
+internal suspend fun io.ktor.server.application.ApplicationCall.seeOther(location: String) {
+    response.header(io.ktor.http.HttpHeaders.Location, location)
+    respondText("", status = io.ktor.http.HttpStatusCode.SeeOther)
 }

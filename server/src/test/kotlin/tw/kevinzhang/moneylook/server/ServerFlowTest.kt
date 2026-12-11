@@ -60,6 +60,8 @@ import tw.kevinzhang.core.data.model.TransferAnnotation
 import tw.kevinzhang.moneylook.server.imports.inTransaction
 import tw.kevinzhang.moneylook.server.web.BankWeb
 import tw.kevinzhang.moneylook.server.web.ClassifyWeb
+import tw.kevinzhang.moneylook.server.web.HomeWeb
+import tw.kevinzhang.moneylook.server.web.LedgerWeb
 import tw.kevinzhang.moneylook.server.web.ImportWeb
 import tw.kevinzhang.moneylook.server.web.extensionKey
 import tw.kevinzhang.moneylook.sync.stableAccountId
@@ -108,6 +110,8 @@ class ServerFlowTest {
                 canImportTransactions = { server.dao.accounts().isNotEmpty() },
             ),
             ClassifyWeb(server.database),
+            LedgerWeb(server.database, today = { java.time.LocalDate.of(2026, 12, 12) }),
+            HomeWeb(server.database, today = { java.time.LocalDate.of(2026, 12, 12) }),
         ) }
             val client = createClient { followRedirects = false }
             server.block(client)
@@ -357,6 +361,59 @@ class ServerFlowTest {
         val ok = client.uploadTo("rules", csv).headers[HttpHeaders.Location]!!
         assertEquals(HttpStatusCode.SeeOther, client.submit("$ok/commit").status)
         assertEquals("早餐店", database.ruleDao().getEnabledInPriorityOrder().single { it.rule.id == "r1" }.rule.name)
+    }
+
+    private suspend fun ServerFixture.ledgerData(): String {
+        val extension = id("tw.example.alpha")
+        val accountId = "$extension#a"
+        database.accountDao().upsertAll(listOf(account(accountId, "key-a")))
+        database.categoryDao().upsert(Category("food", "餐飲", "#aa5500", "🍜", CategoryReportingGroup.EXPENSE))
+        database.categoryDao().upsert(Category("pay", "薪資", "#00aa55", "💰", CategoryReportingGroup.INCOME))
+        fun tx(n: Int, amount: Double, at: String) = Transfer(
+            id = "$accountId::txn::$n", accountId = accountId, extensionId = extension, txnDateTime = at,
+            description = "交易$n", amount = amount, balance = null, memo = "",
+        )
+        database.transferDao().upsertAll(listOf(
+            tx(1, -85.0, "2026-12-03T08:00:00"), tx(2, -115.0, "2026-12-04T08:00:00"), tx(3, 50000.0, "2026-12-05T08:00:00"),
+            tx(4, -999.0, "2026-11-20T08:00:00"),
+        ))
+        database.annotationDao().saveManualAnnotation(
+            TransferAnnotation("$accountId::txn::1", extension, "food", "", AssignmentSource.MANUAL, true), emptySet())
+        database.annotationDao().saveManualAnnotation(
+            TransferAnnotation("$accountId::txn::3", extension, "pay", "", AssignmentSource.MANUAL, true), emptySet())
+        return "$accountId::txn::2"
+    }
+
+    @Test
+    fun theLedgerSumsTheMonthAndASavedCategoryMovesTheTransaction() = server { client ->
+        val uncategorized = ledgerData()
+        val page = client.page("/transactions").bodyAsText()
+        assertTrue("2026 年 12 月" in page)
+        assertTrue("$ 50,000" in page)
+        assertTrue("$ 200" in page)
+        assertFalse("交易4" in client.page("/transactions?tab=details").bodyAsText())
+        assertTrue("尚未分類" in client.page("/transactions?tab=details").bodyAsText())
+        assertTrue("餐飲" in page)
+
+        val home = client.page("/").bodyAsText()
+        assertTrue("12 月到今天" in home)
+        assertTrue("近 6 個月支出" in home)
+        assertTrue("1 家銀行" in home)
+
+        val detail = "/transactions/${extensionKey(uncategorized)}?return=%2Ftransactions"
+        assertEquals(HttpStatusCode.OK, client.page(detail).status)
+        assertFalse("薪資" in client.page(detail).bodyAsText())
+        assertEquals(HttpStatusCode.UnprocessableEntity,
+            client.submit("/transactions/${extensionKey(uncategorized)}", "category" to "pay", "note" to "x", "return" to "/transactions").status)
+        val saved = client.submit("/transactions/${extensionKey(uncategorized)}", "category" to "food", "note" to "午餐", "return" to "/transactions")
+        assertEquals(HttpStatusCode.SeeOther, saved.status)
+        assertEquals("/transactions", saved.headers[HttpHeaders.Location])
+        val annotation = database.annotationDao().getAll().single { it.transferId == uncategorized }
+        assertEquals("food", annotation.categoryId)
+        assertEquals("午餐", annotation.note)
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/transactions/${extensionKey(uncategorized)}/resume", "return" to "/transactions").status)
+        assertEquals(null, database.annotationDao().getAll().single { it.transferId == uncategorized }.categoryId)
+        assertEquals("/transactions", client.submit("/transactions/${extensionKey(uncategorized)}", "category" to "food", "return" to "//evil.example").headers[HttpHeaders.Location])
     }
 
     @Test

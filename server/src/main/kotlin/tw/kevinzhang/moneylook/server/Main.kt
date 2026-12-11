@@ -23,6 +23,8 @@ import tw.kevinzhang.moneylook.server.imports.RuleImports
 import tw.kevinzhang.moneylook.server.imports.TransactionImports
 import tw.kevinzhang.moneylook.server.web.BankWeb
 import tw.kevinzhang.moneylook.server.web.ClassifyWeb
+import tw.kevinzhang.moneylook.server.web.HomeWeb
+import tw.kevinzhang.moneylook.server.web.LedgerWeb
 import tw.kevinzhang.moneylook.server.web.ImportWeb
 import tw.kevinzhang.moneylook.server.web.installWebGuard
 import tw.kevinzhang.moneylook.sync.SyncResultPersister
@@ -74,15 +76,19 @@ fun main() {
                 canImportTransactions = { dao.accounts().isNotEmpty() },
             ),
             ClassifyWeb(database),
+            LedgerWeb(database),
+            HomeWeb(database),
         )
     }.start(wait = true)
 }
 
-fun Application.moneylook(hosts: AllowedHosts, web: BankWeb, imports: ImportWeb, classify: ClassifyWeb) {
+fun Application.moneylook(hosts: AllowedHosts, web: BankWeb, imports: ImportWeb, classify: ClassifyWeb, ledger: LedgerWeb, home: HomeWeb) {
     installWebGuard(hosts)
     web.install(this)
     imports.install(this)
     classify.install(this)
+    ledger.install(this)
+    home.install(this)
 }
 
 private fun hasNetwork(): Boolean = runCatching { java.net.InetAddress.getByName("github.com") }.isSuccess

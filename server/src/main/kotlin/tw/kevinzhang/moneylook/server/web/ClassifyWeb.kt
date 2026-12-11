@@ -4,7 +4,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.html.respondHtml
 import io.ktor.server.request.receiveParameters
-import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
@@ -44,7 +43,7 @@ class ClassifyWeb(private val db: ServerDatabase) {
         post("/categories/{key}") { saveCategory(call.parameters["key"]?.let(::extensionId)) }
         post("/categories/{key}/delete") {
             call.parameters["key"]?.let(::extensionId)?.let { db.categoryDao().deleteById(it) }
-            call.respondRedirect("/categories")
+            call.seeOther("/categories")
         }
 
         get("/tags") {
@@ -61,7 +60,7 @@ class ClassifyWeb(private val db: ServerDatabase) {
         post("/tags/{key}") { saveTag(call.parameters["key"]?.let(::extensionId)) }
         post("/tags/{key}/delete") {
             call.parameters["key"]?.let(::extensionId)?.let { db.tagDao().deleteById(it) }
-            call.respondRedirect("/tags")
+            call.seeOther("/tags")
         }
     }
 
@@ -82,7 +81,7 @@ class ClassifyWeb(private val db: ServerDatabase) {
         }
         if (error != null) return call.respondHtml(HttpStatusCode.UnprocessableEntity) { categoryFormPage(existing, group, error, Category(id = "", name = name.ifEmpty { "x" }, color = color, emoji = emoji.ifEmpty { Category.DEFAULT_EMOJI }, reportingGroup = group)) }
         db.categoryDao().upsert(Category(id = existing?.id ?: UUID.randomUUID().toString(), name = name, color = color, emoji = emoji, reportingGroup = group))
-        call.respondRedirect("/categories?group=${groupParam(group)}")
+        call.seeOther("/categories?group=${groupParam(group)}")
     }
 
     private suspend fun io.ktor.server.routing.RoutingContext.saveTag(id: String?) {
@@ -99,6 +98,6 @@ class ClassifyWeb(private val db: ServerDatabase) {
         }
         if (error != null) return call.respondHtml(HttpStatusCode.UnprocessableEntity) { tagFormPage(existing, error, Tag(id = "", name = name.ifEmpty { "x" }, color = color)) }
         db.tagDao().upsert(Tag(id = existing?.id ?: UUID.randomUUID().toString(), name = name, color = color))
-        call.respondRedirect("/tags")
+        call.seeOther("/tags")
     }
 }
