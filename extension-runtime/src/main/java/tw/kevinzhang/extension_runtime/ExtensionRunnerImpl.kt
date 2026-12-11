@@ -169,6 +169,7 @@ class ExtensionRunnerImpl @Inject constructor(
             SyncResult.Error(
                 origin = "RUNTIME",
                 message = "extension script timed out",
+                code = "SCRIPT_TIMEOUT",
                 rawMessage = e.message,
                 rawStack = e.stackTraceToString(),
             )

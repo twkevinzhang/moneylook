@@ -117,6 +117,9 @@ fun AppNavHost(navController: NavHostController) {
                         popUpTo(Screen.Home.route) { saveState = true }
                     }
                 },
+                onNavigateToAiSettings = {
+                    navController.navigate(Screen.AiSettings.route) { launchSingleTop = true }
+                },
             )
         }
         composable(Screen.Banks.route) { backStackEntry ->
@@ -135,6 +138,9 @@ fun AppNavHost(navController: NavHostController) {
                 },
                 onNavigateToSyncLog = { extensionId ->
                     navController.navigate(Screen.SyncLog.route(extensionId))
+                },
+                onNavigateToAiSettings = {
+                    navController.navigate(Screen.AiSettings.route) { launchSingleTop = true }
                 },
             )
         }

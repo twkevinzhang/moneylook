@@ -86,7 +86,10 @@ fun BankScreen(
     onNavigateToMarketplace: () -> Unit,
     onNavigateToLedger: (accountId: String) -> Unit,
     onNavigateToSyncLog: (extensionId: String) -> Unit,
+    onNavigateToAiSettings: () -> Unit,
 ) {
+    val aiNotice by viewModel.aiNotice.collectAsStateWithLifecycle()
+    val syncNotices by viewModel.syncNotices.collectAsStateWithLifecycle()
     val extensions by viewModel.extensions.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val creditCardCounts by viewModel.creditCardCounts.collectAsStateWithLifecycle()
@@ -146,6 +149,12 @@ fun BankScreen(
                     )
                 }
             } else {
+            syncNotices.forEach { notice ->
+                item(key = notice) { NoticeRow(notice, syncRequester.requestAll) }
+            }
+            aiNotice?.let { message ->
+                item(key = "ai-notice") { NoticeRow("AI 分類：$message", onNavigateToAiSettings) }
+            }
             items(extensions, key = { it.id }) { ext ->
                 val status = syncStatuses[ext.id]
                 val extAccounts = accounts.filter { it.extensionId == ext.id }
@@ -285,7 +294,9 @@ private fun ExtensionCard(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onViewSyncLog)
+                        .clickable(
+                            onClick = if (errorMessage == CREDENTIAL_REJECTED_MESSAGE) onEditCredentials else onViewSyncLog,
+                        )
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }

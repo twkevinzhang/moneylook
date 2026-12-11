@@ -67,11 +67,14 @@ fun HomeScreen(
     onNavigateToMarketplace: () -> Unit,
     onNavigateToBanks: () -> Unit,
     onNavigateToLedgerTab: () -> Unit,
+    onNavigateToAiSettings: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val extensions by viewModel.extensions.collectAsStateWithLifecycle()
     val dashboard by viewModel.dashboard.collectAsStateWithLifecycle()
     val syncRequester = rememberBackgroundSyncRequester(viewModel)
+    val aiNotice by viewModel.aiNotice.collectAsStateWithLifecycle()
+    val syncNotices by viewModel.syncNotices.collectAsStateWithLifecycle()
 
     HomeScaffoldLayout(bottomBar = bottomBar, onShowSyncDialog = syncRequester.requestAll) {
         if (extensions.isEmpty()) {
@@ -88,6 +91,12 @@ fun HomeScreen(
                 onOpenLedger = onNavigateToLedgerTab,
                 onOpenBanks = onNavigateToBanks,
             )
+            syncNotices.forEach { notice ->
+                item(key = notice) { NoticeRow(notice, onNavigateToBanks) }
+            }
+            aiNotice?.let { message ->
+                item(key = "ai-notice") { NoticeRow("AI 分類：$message", onNavigateToAiSettings) }
+            }
         }
     }
 }

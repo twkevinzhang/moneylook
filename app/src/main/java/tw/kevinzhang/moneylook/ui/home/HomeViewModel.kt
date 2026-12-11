@@ -2,6 +2,8 @@ package tw.kevinzhang.moneylook.ui.home
 
 import java.time.LocalDate
 import java.time.YearMonth
+import tw.kevinzhang.moneylook.ai.AiHealthStore
+import tw.kevinzhang.moneylook.sync.SnapshotWriteException
 import tw.kevinzhang.core.data.db.TransferAnnotationDao
 import tw.kevinzhang.core.network.exchange.TwdExchangeRateRepository
 import tw.kevinzhang.moneylook.ui.transactions.toGlobalLedgerItem
@@ -64,6 +66,12 @@ internal const val PARTIAL_SYNC_MESSAGE = "部分資料同步失敗，已保留�
 internal const val PERSISTENCE_FAILURE_MESSAGE = "同步資料儲存失敗"
 internal const val SYNC_FAILURE_MESSAGE = "同步失敗，請查看同步紀錄"
 
+/** `error` is reserved for failures the extension is responsible for. */
+internal const val PERSIST_ERROR_STATUS = "persist_error"
+
+internal fun persistFailureStatus(error: Exception): String =
+    if (error is SnapshotWriteException) PERSIST_ERROR_STATUS else "error"
+
 internal fun SyncResult.Success.homeSyncState(): SyncState =
     if (hasPartialSyncFailure) SyncState.PARTIAL else SyncState.SUCCESS
 
@@ -73,7 +81,9 @@ internal fun SyncResult.Success.homeSyncMessage(): String? =
 internal fun persistedSyncState(lastRunStatus: String?): SyncState =
     when (lastRunStatus) {
         "partial" -> SyncState.PARTIAL
-        "error" -> SyncState.ERROR
+        "error", PERSIST_ERROR_STATUS, CREDENTIAL_REJECTED_STATUS, BANK_MAINTENANCE_STATUS,
+        APP_ERROR_STATUS, NETWORK_ERROR_STATUS, OCR_ERROR_STATUS,
+        -> SyncState.ERROR
         else -> SyncState.IDLE
     }
 
@@ -81,6 +91,10 @@ internal fun persistedSyncMessage(lastRunStatus: String?): String? =
     when (lastRunStatus) {
         "partial" -> PARTIAL_SYNC_MESSAGE
         "error" -> SYNC_FAILURE_MESSAGE
+        PERSIST_ERROR_STATUS -> PERSISTENCE_FAILURE_MESSAGE
+        CREDENTIAL_REJECTED_STATUS -> CREDENTIAL_REJECTED_MESSAGE
+        BANK_MAINTENANCE_STATUS -> BANK_MAINTENANCE_MESSAGE
+        APP_ERROR_STATUS -> APP_FAILURE_MESSAGE
         else -> null
     }
 
@@ -134,6 +148,8 @@ data class ExtensionSyncStatus(
     val syncState: SyncState = SyncState.IDLE,
     val errorMessage: String? = null,
     val hasCredentials: Boolean = false,
+    /** False when the only problem is app-wide and shown as a notice instead of on this bank. */
+    val bankRowProblem: Boolean = true,
 )
 
 data class CredentialSummary(
@@ -163,11 +179,14 @@ class HomeViewModel @Inject constructor(
     private val schedulerManager: SchedulerManager,
     private val transferAnnotationDao: TransferAnnotationDao,
     private val exchangeRateRepository: TwdExchangeRateRepository,
+    aiHealth: AiHealthStore,
     gson: Gson,
 ) : ViewModel() {
 
     private val workManager = WorkManager.getInstance(context)
     private val credentialJsonCodec = CredentialJsonCodec(gson)
+    val aiNotice: StateFlow<String?> = aiHealth.notice
+
     private val cronParser = CronParser(
         CronDefinitionBuilder.instanceDefinitionFor(CronType.UNIX),
     )
@@ -261,6 +280,10 @@ class HomeViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    val syncNotices: StateFlow<List<String>> = credentialProfiles
+        .map { profiles -> globalSyncNotices(profiles.map { it.lastRunStatus }) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val syncStatuses: StateFlow<Map<String, ExtensionSyncStatus>> =
         combine(
             _syncStatuses,
@@ -285,6 +308,7 @@ class HomeViewModel @Inject constructor(
                         current?.errorMessage ?: persistedSyncMessage(lastRunStatus)
                     },
                     hasCredentials = ext.id in configuredIds,
+                    bankRowProblem = activeState != null || isBankRowProblem(lastRunStatus),
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())

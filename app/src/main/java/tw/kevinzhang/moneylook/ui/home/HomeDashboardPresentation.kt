@@ -72,7 +72,7 @@ fun bankSummary(
     lastSyncAt = accounts.maxOfOrNull(Account::lastSyncAt)?.takeIf { it > 0L },
     hasFailure = extensionIds.any { id ->
         val status = statuses[id]
-        status?.hasCredentials == true &&
+        status?.hasCredentials == true && status.bankRowProblem &&
             (status.syncState == SyncState.PARTIAL || status.syncState == SyncState.ERROR)
     },
 )

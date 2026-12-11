@@ -1,6 +1,8 @@
 package tw.kevinzhang.moneylook.schedule
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -32,6 +34,8 @@ import tw.kevinzhang.extension_runtime.data.SyncResult
 import tw.kevinzhang.moneylook.sync.BankSyncCoordinator
 import tw.kevinzhang.moneylook.sync.SyncResultPersister
 import tw.kevinzhang.moneylook.sync.appLastRunStatus
+import tw.kevinzhang.moneylook.ui.home.persistFailureStatus
+import tw.kevinzhang.moneylook.ui.home.syncFailureStatus
 import tw.kevinzhang.moneylook.sync.hasPartialSyncFailure
 import java.util.concurrent.TimeUnit
 
@@ -203,7 +207,10 @@ class BankSyncWorker @AssistedInject constructor(
                     rawStack = error.stackTraceToString(),
                 ),
             )
-            updateLastRunErrorSafely(request.extensionId)
+            updateLastRunErrorSafely(
+                request.extensionId,
+                syncFailureStatus(SyncResult.Error("sync runtime failed", origin = "RUNTIME"), isOnline()),
+            )
             return TerminalResult.Done(SyncNotificationStatus.ERROR)
         }
         return when (result) {
@@ -217,7 +224,7 @@ class BankSyncWorker @AssistedInject constructor(
                     result.runStartedAt,
                     result,
                 )
-                updateLastRunErrorSafely(request.extensionId)
+                updateLastRunErrorSafely(request.extensionId, syncFailureStatus(result, isOnline()))
                 TerminalResult.Done(SyncNotificationStatus.ERROR)
             }
         }
@@ -233,8 +240,8 @@ class BankSyncWorker @AssistedInject constructor(
         TerminalResult.Done(if (result.hasPartialSyncFailure) SyncNotificationStatus.PARTIAL else SyncNotificationStatus.SUCCESS)
     } catch (error: CancellationException) {
         throw error
-    } catch (_: Exception) {
-        updateLastRunErrorSafely(request.extensionId)
+    } catch (error: Exception) {
+        updateLastRunErrorSafely(request.extensionId, persistFailureStatus(error))
         TerminalResult.Done(SyncNotificationStatus.ERROR)
     }
 
@@ -255,14 +262,20 @@ class BankSyncWorker @AssistedInject constructor(
         }
     }
 
-    private suspend fun updateLastRunErrorSafely(extensionId: String) {
+    private suspend fun updateLastRunErrorSafely(extensionId: String, status: String = "error") {
         try {
-            credentialProfileDao.updateLastRun(extensionId, System.currentTimeMillis(), "error")
+            credentialProfileDao.updateLastRun(extensionId, System.currentTimeMillis(), status)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             // The durable request has already been resolved and must not re-login a bank.
         }
+    }
+
+    private fun isOnline(): Boolean {
+        val manager = applicationContext.getSystemService(ConnectivityManager::class.java)
+        return manager.getNetworkCapabilities(manager.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
     private suspend fun publish(entries: Collection<SyncNotificationEntry>) {

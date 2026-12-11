@@ -484,18 +484,15 @@ class SyncResultPersisterTest {
     }
 
     @Test
-    fun `classification failure marks committed ingestion failed before rethrowing`() = runBlocking {
+    fun `classification failure keeps committed sync successful and records the failure`() = runBlocking {
         val store = RecordingStore()
         val persister = SyncResultPersister(
             transferSyncStore = store,
             autoCategorizer = TransferAutoCategorizer { throw IllegalStateException("fictional failure") },
         )
 
-        val error = runCatching {
-            persister.persist(extension(), SyncResult.Success(listOf(AccountData("Account", 1.0, "TWD"))))
-        }.exceptionOrNull()
+        persister.persist(extension(), SyncResult.Success(listOf(AccountData("Account", 1.0, "TWD"))))
 
-        assertTrue(error is IllegalStateException)
         assertEquals(IngestionClassificationStatus.FAILED, store.classificationStatus)
         assertEquals("CLASSIFIER", store.classificationFailureOrigin)
         assertEquals("fictional failure", store.classificationFailureMessage)
@@ -513,7 +510,7 @@ class SyncResultPersisterTest {
             )
         }.exceptionOrNull()
 
-        assertTrue(error is IllegalStateException)
+        assertTrue(error is SnapshotWriteException)
         assertEquals("bank::repo", store.failedExtensionId)
         assertEquals(0, store.failedTransferCount)
         assertEquals(IngestionClassificationStatus.PENDING, store.failedContext?.classificationStatus)

@@ -1,6 +1,7 @@
 package tw.kevinzhang.moneylook.ui.home
 
 import androidx.work.WorkInfo
+import tw.kevinzhang.moneylook.sync.SnapshotWriteException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -121,4 +122,19 @@ class HomeSyncStateTest {
             assertEquals(PERSISTENCE_FAILURE_MESSAGE, uiMessage)
             assertEquals(false, requireNotNull(uiMessage).contains("PRIVATE_PERSISTENCE_DETAIL"))
         }
+
+    @Test
+    fun `app storage failure is not shown as an extension failure`() {
+        val status = persistFailureStatus(SnapshotWriteException(IllegalStateException("fictional")))
+
+        assertEquals(SyncState.ERROR, persistedSyncState(status))
+        assertEquals(PERSISTENCE_FAILURE_MESSAGE, persistedSyncMessage(status))
+    }
+
+    @Test
+    fun `invalid extension result stays an extension failure`() {
+        val status = persistFailureStatus(IllegalArgumentException("fictional"))
+
+        assertEquals(SYNC_FAILURE_MESSAGE, persistedSyncMessage(status))
+    }
 }

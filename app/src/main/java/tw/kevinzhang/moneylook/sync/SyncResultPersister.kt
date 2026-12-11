@@ -341,8 +341,9 @@ class SyncResultPersister @Inject constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            // The bank snapshot is already committed; a classifier failure is recorded on the run
+            // and must not turn a successful sync into a failed one.
             markClassificationFailedOrSuppress(runId, error)
-            throw error
         }
         } catch (error: CancellationException) {
             throw error
@@ -365,6 +366,8 @@ class SyncResultPersister @Inject constructor(
                     transferCount = result.accounts.sumOf { it.transfers.size },
                     original = error,
                 )
+                // Reaching the snapshot write means the extension's result passed validation.
+                if (ingestionContext != null) throw SnapshotWriteException(error)
             }
             throw error
         }
@@ -485,6 +488,9 @@ class SyncResultPersister @Inject constructor(
         }
     }
 }
+
+/** The app could not store a valid extension result. */
+class SnapshotWriteException(cause: Exception) : IllegalStateException(cause.message, cause)
 
 /** Unit-test fallback. Production always receives the Android Keystore implementation from Hilt. */
 private object MissingSourceFingerprintProtector : SourceFingerprintProtector {
