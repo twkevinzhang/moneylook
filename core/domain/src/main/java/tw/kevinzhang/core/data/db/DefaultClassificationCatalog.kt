@@ -583,7 +583,7 @@ data class PublicMccRule(
     val conditions: List<AutoCategoryRuleCondition>,
 )
 
-internal fun publicRuleCollectionContentSha256(rules: List<PublicMccRule>): String {
+fun publicRuleCollectionContentSha256(rules: List<PublicMccRule>): String {
     val source = AutoCategoryRuleCsvImport(
         rules = rules.map(PublicMccRule::rule),
         conditionsByRuleId = rules.associate { it.rule.id to it.conditions },
