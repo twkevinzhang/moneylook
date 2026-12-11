@@ -1,0 +1,72 @@
+package tw.kevinzhang.moneylook.server
+
+import io.ktor.server.application.Application
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.embeddedServer
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import tw.kevinzhang.moneylook.server.host.PlaywrightExtensionRunner
+import tw.kevinzhang.moneylook.server.net.AddressPolicy
+import tw.kevinzhang.moneylook.server.net.EgressProxy
+import tw.kevinzhang.moneylook.server.sync.SyncService
+import tw.kevinzhang.moneylook.server.web.AllowedHosts
+import tw.kevinzhang.moneylook.server.web.BankWeb
+import tw.kevinzhang.moneylook.server.web.installWebGuard
+import tw.kevinzhang.moneylook.sync.SyncResultPersister
+
+/**
+ * MONEYLOOK_EXTENSIONS_DIR is required: a checkout of the published extension repository.
+ * Optional: MONEYLOOK_DATA_DIR, MONEYLOOK_PORT, MONEYLOOK_ALLOWED_HOSTS (comma separated names that
+ * `tailscale serve` forwards).
+ */
+fun main() {
+    val checkout = requireNotNull(System.getenv("MONEYLOOK_EXTENSIONS_DIR")) { "MONEYLOOK_EXTENSIONS_DIR is not set" }
+    val dataDir = Path.of(System.getenv("MONEYLOOK_DATA_DIR") ?: "${System.getProperty("user.home")}/.moneylook-server")
+    val port = System.getenv("MONEYLOOK_PORT")?.toInt() ?: 8787
+    val remoteHosts = System.getenv("MONEYLOOK_ALLOWED_HOSTS").orEmpty().split(',').map(String::trim).filter(String::isNotEmpty)
+
+    Files.createDirectories(dataDir, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
+    val box = SecretBox(dataDir.resolve("master.key"))
+    val database = ServerDatabase.open(dataDir.resolve("moneylook.db"))
+    val dao = database.serverDao()
+    runBlocking { LocalExtensions(Path.of(checkout), dataDir.resolve("extensions"), dao).install() }
+
+    val proxy = EgressProxy(AddressPolicy.PUBLIC_ONLY).start()
+    val http = OkHttpClient.Builder()
+        .proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxy.port)))
+        // A silent resend could submit a login twice (FR-13).
+        .retryOnConnectionFailure(false)
+        .build()
+    val sync = SyncService(
+        dao = dao,
+        cursors = database.transferCursorStore(),
+        persister = SyncResultPersister(
+            transferSyncStore = ServerSyncStore(database.syncResultDao(), box),
+            cardPanProtector = ServerCardPanProtector(box),
+            sourceFingerprintProtector = ServerFingerprintProtector(box),
+        ),
+        runner = PlaywrightExtensionRunner(http, "http://127.0.0.1:${proxy.port}"),
+        box = box,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        online = ::hasNetwork,
+    )
+    // Loopback only; `tailscale serve` provides the tailnet HTTPS front.
+    embeddedServer(CIO, port = port, host = "127.0.0.1") {
+        moneylook(AllowedHosts(port, remoteHosts), BankWeb(dao, box, sync))
+    }.start(wait = true)
+}
+
+fun Application.moneylook(hosts: AllowedHosts, web: BankWeb) {
+    installWebGuard(hosts)
+    web.install(this)
+}
+
+private fun hasNetwork(): Boolean = runCatching { java.net.InetAddress.getByName("github.com") }.isSuccess

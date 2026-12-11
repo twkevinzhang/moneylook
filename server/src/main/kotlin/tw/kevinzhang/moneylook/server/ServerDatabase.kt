@@ -1,0 +1,95 @@
+package tw.kevinzhang.moneylook.server
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import androidx.room.Upsert
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import java.nio.file.Path
+import kotlinx.coroutines.Dispatchers
+import tw.kevinzhang.core.data.db.AssetKindConverters
+import tw.kevinzhang.core.data.db.SyncResultDao
+import tw.kevinzhang.core.data.db.TransferCursorStore
+import tw.kevinzhang.core.data.model.Account
+import tw.kevinzhang.core.data.model.ClassificationPending
+import tw.kevinzhang.core.data.model.CredentialProfile
+import tw.kevinzhang.core.data.model.CreditCardInstrument
+import tw.kevinzhang.core.data.model.IngestionRun
+import tw.kevinzhang.core.data.model.InstalledExtension
+import tw.kevinzhang.core.data.model.SourceDocument
+import tw.kevinzhang.core.data.model.Transfer
+import tw.kevinzhang.core.data.model.TransferFieldObservation
+import tw.kevinzhang.core.data.model.TransferIngestionEvent
+
+/** The server's own file, built from the same entity and DAO declarations as Android. */
+@Database(
+    entities = [
+        Account::class,
+        Transfer::class,
+        CreditCardInstrument::class,
+        InstalledExtension::class,
+        CredentialProfile::class,
+        IngestionRun::class,
+        TransferIngestionEvent::class,
+        SourceDocument::class,
+        TransferFieldObservation::class,
+        ClassificationPending::class,
+    ],
+    version = 1,
+    exportSchema = false,
+)
+@TypeConverters(AssetKindConverters::class)
+abstract class ServerDatabase : RoomDatabase() {
+    abstract fun syncResultDao(): SyncResultDao
+    abstract fun transferCursorStore(): TransferCursorStore
+    abstract fun serverDao(): ServerDao
+
+    companion object {
+        fun open(file: Path): ServerDatabase =
+            Room.databaseBuilder<ServerDatabase>(name = file.toAbsolutePath().toString())
+                .setDriver(BundledSQLiteDriver())
+                .setQueryCoroutineContext(Dispatchers.IO)
+                .build()
+    }
+}
+
+data class CardCount(val accountId: String, val count: Int)
+
+@Dao
+interface ServerDao {
+    @Query("SELECT * FROM installed_extensions ORDER BY name")
+    suspend fun extensions(): List<InstalledExtension>
+
+    @Query("SELECT * FROM installed_extensions WHERE id = :id")
+    suspend fun extension(id: String): InstalledExtension?
+
+    @Upsert
+    suspend fun upsertExtension(extension: InstalledExtension)
+
+    @Query("SELECT * FROM credential_profiles")
+    suspend fun profiles(): List<CredentialProfile>
+
+    @Query("SELECT * FROM credential_profiles WHERE extensionId = :id")
+    suspend fun profile(id: String): CredentialProfile?
+
+    @Upsert
+    suspend fun upsertProfile(profile: CredentialProfile)
+
+    @Query("DELETE FROM credential_profiles WHERE extensionId = :id")
+    suspend fun deleteProfile(id: String)
+
+    @Query("UPDATE credential_profiles SET lastRunAt = :at, lastRunStatus = :status WHERE extensionId = :id")
+    suspend fun updateLastRun(id: String, at: Long, status: String)
+
+    @Query("SELECT * FROM accounts ORDER BY kind, accountName")
+    suspend fun accounts(): List<Account>
+
+    @Query("SELECT accountId, COUNT(*) AS count FROM credit_card_instruments GROUP BY accountId")
+    suspend fun cardCounts(): List<CardCount>
+
+    @Query("SELECT COUNT(*) FROM transfers WHERE extensionId = :extensionId")
+    suspend fun transferCount(extensionId: String): Int
+}
