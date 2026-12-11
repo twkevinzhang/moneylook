@@ -58,6 +58,20 @@ class PendingSyncRequestDaoTest {
     }
 
     @Test
+    fun `launched script is never re-queued or cleaned up as terminal`() = runBlocking {
+        database.installedExtensionDao().insert(extension("a"))
+        dao.insertIgnore(request("a"))
+        dao.markRunning("a", 20L)
+        assertEquals(1, dao.markScriptStarted("a", 30L))
+
+        assertEquals(0, dao.markRunning("a", 40L))
+        assertEquals(0, dao.requeueRunning(50L))
+        dao.deleteTerminal()
+        assertEquals(listOf("a"), dao.getScriptStarted().map { it.extensionId })
+        assertEquals(1, dao.markTerminal("a", SyncRequestStatus.SUCCESS, 60L))
+    }
+
+    @Test
     fun `manual request promotes an unstarted schedule without duplicating its bank session`() = runBlocking {
         database.installedExtensionDao().insert(extension("a"))
         dao.insertIgnore(request("a", SyncRequestTrigger.SCHEDULED))

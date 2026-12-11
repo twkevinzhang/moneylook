@@ -182,6 +182,8 @@ class MarketplaceViewModelTest {
             updatedAt: Long,
         ): Int = 0
         override suspend fun requeueRunning(updatedAt: Long): Int = 0
+        override suspend fun markScriptStarted(extensionId: String, updatedAt: Long): Int = 0
+        override suspend fun getScriptStarted(): List<PendingSyncRequest> = emptyList()
         override suspend fun deleteByExtensionId(extensionId: String) = Unit
         override suspend fun deleteAll() = Unit
         override suspend fun deleteTerminal() = Unit

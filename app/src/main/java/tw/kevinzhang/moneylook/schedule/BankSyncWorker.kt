@@ -34,6 +34,7 @@ import tw.kevinzhang.extension_runtime.data.SyncResult
 import tw.kevinzhang.moneylook.sync.BankSyncCoordinator
 import tw.kevinzhang.moneylook.sync.SyncResultPersister
 import tw.kevinzhang.moneylook.sync.appLastRunStatus
+import tw.kevinzhang.moneylook.ui.home.APP_ERROR_STATUS
 import tw.kevinzhang.moneylook.ui.home.persistFailureStatus
 import tw.kevinzhang.moneylook.ui.home.syncFailureStatus
 import tw.kevinzhang.moneylook.sync.hasPartialSyncFailure
@@ -67,8 +68,10 @@ class BankSyncWorker @AssistedInject constructor(
         setForeground(foregroundInfo(emptyList()))
 
         return try {
-            // A process death can leave rows RUNNING. There cannot be a concurrent global worker
-            // because this worker is unique, so re-claiming them is safe and avoids losing work.
+            // A process death or worker stop can leave rows behind. There cannot be a concurrent
+            // global worker because this worker is unique. A launched script may already have sent
+            // the credential, so it ends here; only claims that never got that far are re-queued.
+            pendingSyncRequestDao.getScriptStarted().forEach { endInterrupted(it) }
             pendingSyncRequestDao.requeueRunning(System.currentTimeMillis())
             pendingSyncRequestDao.deleteTerminal()
             drainRequests()
@@ -192,6 +195,7 @@ class BankSyncWorker @AssistedInject constructor(
         ) return TerminalResult.Done(SyncNotificationStatus.SKIPPED)
 
         val result = try {
+            pendingSyncRequestDao.markScriptStarted(request.extensionId, System.currentTimeMillis())
             syncCoordinator.sync(extension, profile)
         } catch (error: CancellationException) {
             throw error
@@ -228,6 +232,22 @@ class BankSyncWorker @AssistedInject constructor(
                 TerminalResult.Done(SyncNotificationStatus.ERROR)
             }
         }
+    }
+
+    private suspend fun endInterrupted(request: PendingSyncRequest) {
+        installedExtensionDao.getById(request.extensionId)?.let { extension ->
+            recordFailureSafely(
+                extension = extension,
+                trigger = request.trigger.ingestionTrigger,
+                failure = SyncResult.Error(
+                    message = "sync interrupted",
+                    code = "SYNC_INTERRUPTED",
+                    origin = "RUNTIME",
+                ),
+            )
+            updateLastRunErrorSafely(request.extensionId, APP_ERROR_STATUS)
+        }
+        pendingSyncRequestDao.deleteByExtensionId(request.extensionId)
     }
 
     private suspend fun persistSuccess(
