@@ -43,7 +43,7 @@ fun Application.installWebGuard(hosts: AllowedHosts) {
         call.response.header("X-Content-Type-Options", "nosniff")
         call.response.header(
             "Content-Security-Policy",
-            "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+            "default-src 'self'; style-src-attr 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
         )
     }
 }
