@@ -28,6 +28,7 @@ fun HTML.importsPage(view: ImportsView) = page("資料匯入與匯出", back = "
         div("card panel") {
             h2 { +"${kind.title}.csv" }
             if (kind == ImportKind.TRANSACTIONS && !view.canImportTransactions) {
+                a(href = "/imports/guide", classes = "button text") { +"搬移引導" }
                 a(href = "/banks", classes = "button outline wide") { +"先同步銀行建立帳戶" }
             } else {
                 form(action = "/imports/${kind.path}", method = FormMethod.post, encType = FormEncType.multipartFormData) {

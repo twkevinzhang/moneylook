@@ -41,6 +41,7 @@ import tw.kevinzhang.extension_runtime.data.SyncResult
 import tw.kevinzhang.extension_runtime.scriptSuccessResult
 import tw.kevinzhang.moneylook.server.web.AllowedHosts
 import tw.kevinzhang.moneylook.server.web.ExportWeb
+import tw.kevinzhang.moneylook.server.web.ExtensionWeb
 import tw.kevinzhang.moneylook.server.web.RuleWeb
 import tw.kevinzhang.moneylook.server.web.RunWeb
 import tw.kevinzhang.moneylook.server.imports.CredentialImports
@@ -120,6 +121,7 @@ class ServerFlowTest {
             RunWeb(server.database),
             ExportWeb(server.database, server.box),
             RuleWeb(server.database, ClassificationService(server.database)),
+            ExtensionWeb(server.database),
         ) }
             val client = createClient { followRedirects = false }
             server.block(client)
@@ -473,6 +475,16 @@ class ServerFlowTest {
         assertEquals(HttpStatusCode.SeeOther, client.submit("/rules/reset").status)
         assertTrue(database.categoryDao().observeAll().first().none { it.id == "pay" })
         assertTrue(database.categoryDao().observeAll().first().isNotEmpty())
+    }
+
+    @Test
+    fun theExtensionListAndImportGuideReflectWhatIsInstalled() = server { client ->
+        val extensions = client.page("/extensions").bodyAsText()
+        assertEquals(HttpStatusCode.OK, client.page("/extensions").status)
+        assertTrue("版本" in extensions || "尚未安裝擴充" in extensions)
+        val guide = client.page("/imports/guide").bodyAsText()
+        assertTrue("匯入帳號密碼" in guide && "匯入分類規則" in guide)
+        assertTrue("搬移引導" in client.page("/imports").bodyAsText())
     }
 
     @Test
