@@ -1,5 +1,6 @@
 package tw.kevinzhang.moneylook.data.transfer
 
+import tw.kevinzhang.core.data.db.DataImportPreview
 import androidx.room.Room
 import com.google.gson.Gson
 import java.io.File
