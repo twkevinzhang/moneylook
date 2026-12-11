@@ -74,7 +74,10 @@ fun HTML.rulesPage(view: RulesView) = page("自動分類", back = "/settings", a
             }
         }
     }
-    div("section-actions") {
+    div("section-actions stack") {
+        form(action = "/rules/apply", method = FormMethod.post) {
+            button(type = ButtonType.submit, classes = "button outline wide") { +"重新分類" }
+        }
         button(type = ButtonType.button, classes = "button outline wide") {
             attributes["popovertarget"] = "confirm-reset"
             +"重設並重新分類"

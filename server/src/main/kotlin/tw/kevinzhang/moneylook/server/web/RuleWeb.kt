@@ -76,6 +76,10 @@ class RuleWeb(private val db: ServerDatabase, private val classification: Classi
             call.parameters["key"]?.let(::extensionId)?.let { db.ruleDao().deleteById(it) }
             call.seeOther("/rules")
         }
+        post("/rules/apply") {
+            classification.applyAll()
+            call.seeOther("/rules")
+        }
         post("/rules/reset") {
             classification.reset()
             call.seeOther("/rules")

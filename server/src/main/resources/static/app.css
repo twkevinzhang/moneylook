@@ -221,3 +221,6 @@ ol.steps { list-style: none; margin: 0; padding: 0; }
 .step-mark { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--outline); border-radius: 8px; color: var(--on-surface-variant); }
 .step-mark.done { border-color: var(--favorable); color: var(--favorable); }
 .step-mark.now { border: 2px solid var(--primary); color: var(--primary); }
+.switch:checked { background: var(--primary); border-color: var(--primary); }
+.switch:checked::after { left: 26px; top: 4px; width: 20px; height: 20px; background: #fff; }
+.switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

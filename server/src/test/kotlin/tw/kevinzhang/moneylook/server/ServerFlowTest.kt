@@ -472,6 +472,7 @@ class ServerFlowTest {
         assertEquals(HttpStatusCode.OK, client.page("/rules?group=source&q=%E5%8D%88").status)
         assertEquals(HttpStatusCode.SeeOther, client.submit("/rules/${extensionKey(rule.rule.id)}/delete").status)
         assertTrue(database.ruleDao().observeAll().first().none { it.rule.id == rule.rule.id })
+        assertEquals(HttpStatusCode.SeeOther, client.submit("/rules/apply").status)
         assertEquals(HttpStatusCode.SeeOther, client.submit("/rules/reset").status)
         assertTrue(database.categoryDao().observeAll().first().none { it.id == "pay" })
         assertTrue(database.categoryDao().observeAll().first().isNotEmpty())
