@@ -31,3 +31,7 @@ dependencies {
     testImplementation(libs.ktor.server.test)
     testImplementation(libs.okhttp.mockwebserver)
 }
+
+ksp {
+    arg("room.schemaLocation", layout.buildDirectory.dir("room-schemas").get().asFile.path)
+}

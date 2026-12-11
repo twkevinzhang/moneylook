@@ -30,7 +30,6 @@ import io.ktor.http.Headers
 import tw.kevinzhang.core.data.db.CredentialProfileCsvCodec
 import tw.kevinzhang.core.data.db.CredentialProfileCsvExtension
 import tw.kevinzhang.core.data.db.CredentialProfileCsvFieldDefinition
-import tw.kevinzhang.core.data.model.AssetKind
 import tw.kevinzhang.core.data.model.CredentialProfile
 import tw.kevinzhang.core.data.model.InstalledExtension
 import tw.kevinzhang.extension_runtime.ExtensionCredential
@@ -41,7 +40,26 @@ import tw.kevinzhang.extension_runtime.data.SyncResult
 import tw.kevinzhang.extension_runtime.scriptSuccessResult
 import tw.kevinzhang.moneylook.server.web.AllowedHosts
 import tw.kevinzhang.moneylook.server.imports.CredentialImports
+import tw.kevinzhang.moneylook.server.imports.RuleImports
+import tw.kevinzhang.moneylook.server.imports.TransactionImports
+import tw.kevinzhang.core.data.db.AutoCategoryRuleCsvCodec
+import tw.kevinzhang.core.data.db.AutoCategoryRuleCsvImport
+import tw.kevinzhang.core.data.db.TransferCsvAccountMetadata
+import tw.kevinzhang.core.data.db.TransferCsvCodec
+import tw.kevinzhang.core.data.db.TransferCsvRecord
+import tw.kevinzhang.core.data.db.TransferCsvTagAssignment
+import tw.kevinzhang.core.data.model.Account
+import tw.kevinzhang.core.data.model.AssetKind
+import tw.kevinzhang.core.data.model.AssignmentSource
+import tw.kevinzhang.core.data.model.AutoCategoryRule
+import tw.kevinzhang.core.data.model.Category
+import tw.kevinzhang.core.data.model.CategoryReportingGroup
+import tw.kevinzhang.core.data.model.Tag
+import tw.kevinzhang.core.data.model.Transfer
+import tw.kevinzhang.core.data.model.TransferAnnotation
+import tw.kevinzhang.moneylook.server.imports.inTransaction
 import tw.kevinzhang.moneylook.server.web.BankWeb
+import tw.kevinzhang.moneylook.server.web.ClassifyWeb
 import tw.kevinzhang.moneylook.server.web.ImportWeb
 import tw.kevinzhang.moneylook.server.web.extensionKey
 import tw.kevinzhang.moneylook.sync.stableAccountId
@@ -84,7 +102,13 @@ class ServerFlowTest {
     private fun server(block: suspend ServerFixture.(HttpClient) -> Unit) {
         val server = ServerFixture(folder.root.toPath(), runner).also { fixture = it }
         testApplication {
-            application { moneylook(AllowedHosts(8787, listOf("box.example.ts.net")), BankWeb(server.dao, server.box, server.sync), ImportWeb(CredentialImports(server.dao, server.box))) }
+            application { moneylook(AllowedHosts(8787, listOf("box.example.ts.net")), BankWeb(server.dao, server.box, server.sync), ImportWeb(
+                listOf(CredentialImports(server.dao, server.box), TransactionImports(server.database, server.dataDir.resolve("cache")), RuleImports(server.database)),
+                workDir = server.dataDir.resolve("work"),
+                canImportTransactions = { server.dao.accounts().isNotEmpty() },
+            ),
+            ClassifyWeb(server.database),
+        ) }
             val client = createClient { followRedirects = false }
             server.block(client)
         }
@@ -263,6 +287,87 @@ class ServerFlowTest {
 
         val redirect = client.upload(backup(id("tw.example.alpha")), htmx = true)
         assertTrue(redirect.headers["HX-Redirect"]!!.startsWith("/imports/"))
+    }
+
+    private suspend fun HttpClient.uploadTo(kind: String, csv: String) = post("/imports/$kind") {
+        header(HttpHeaders.Host, HOST)
+        header(HttpHeaders.Origin, ORIGIN)
+        setBody(MultiPartFormDataContent(formData {
+            append("file", csv.toByteArray(), Headers.build {
+                append(HttpHeaders.ContentType, "text/csv")
+                append(HttpHeaders.ContentDisposition, "filename=\"x.csv\"")
+            })
+        }))
+    }
+
+    private fun account(id: String, key: String) = Account(
+        id = id, extensionId = id.substringBefore("#"), extensionName = "範例銀行", accountName = "活存", balance = 0.0,
+        currency = "TWD", lastSyncAt = 0, sourceAccountKey = key, kind = AssetKind.DEPOSIT,
+    )
+
+    private fun exported(accountId: String, extensionId: String, key: String, txId: String, category: Category?) = TransferCsvRecord(
+        account = TransferCsvAccountMetadata(accountId, extensionId, key, AssetKind.DEPOSIT, "TWD", "活存", "範例銀行"),
+        transfer = Transfer(id = txId, accountId = accountId, extensionId = extensionId, txnDateTime = "2026-12-01T10:00:00",
+            description = "早餐", amount = -85.0, balance = null, memo = ""),
+        annotation = TransferAnnotation(transferId = txId, extensionId = extensionId, categoryId = category?.id, note = "筆記",
+            categoryAssignment = AssignmentSource.MANUAL),
+        category = category,
+        tags = listOf(TransferCsvTagAssignment(Tag("tag-1", "早餐", "#112233"), AssignmentSource.MANUAL)),
+    )
+
+    @Test
+    fun transactionsFromAnotherInstallAreRemappedToTheLocalAccountAndKeepTheirManualClassification() = server { client ->
+        val extension = id("tw.example.alpha")
+        database.accountDao().upsertAll(listOf(account("$extension#local", "key-a")))
+        val food = Category("cat-food", "餐飲", "#aa5500", "🍜", CategoryReportingGroup.EXPENSE)
+        val csv = java.io.StringWriter().also { out ->
+            TransferCsvCodec.write(out, listOf(
+                exported("$extension#phone", extension, "key-a", "$extension#phone::txn::1", food),
+                exported("tw.example.gone#x", "tw.example.gone", "key-z", "tw.example.gone#x::txn::1", null),
+            ))
+        }.toString()
+
+        val uploaded = client.uploadTo("transactions", csv)
+        assertEquals(HttpStatusCode.SeeOther, uploaded.status)
+        val preview = uploaded.headers[HttpHeaders.Location]!!
+        assertTrue("未安裝擴充" in client.page(preview).bodyAsText())
+        assertTrue(database.transferDao().getAllIds().isEmpty())
+
+        assertEquals(HttpStatusCode.SeeOther, client.submit("$preview/commit").status)
+        val stored = database.transferDao().getAll().single()
+        assertEquals("$extension#local", stored.accountId)
+        assertEquals("$extension#local::txn::1", stored.id)
+        val annotation = database.annotationDao().getAll().single()
+        assertEquals("cat-food", annotation.categoryId)
+        assertEquals("筆記", annotation.note)
+        assertEquals(listOf("tag-1"), database.annotationDao().getAllTagCrossRefs().map { it.tagId })
+        assertEquals("早餐", database.tagDao().getById("tag-1")!!.name)
+    }
+
+    @Test
+    fun aRuleFileIsRefusedWhenItPointsAtAMissingCategoryAndNothingIsWritten() = server { client ->
+        val rule = AutoCategoryRule(id = "r1", name = "早餐店", descriptionContains = "早餐", categoryId = "cat-missing")
+        val csv = AutoCategoryRuleCsvCodec.encode(AutoCategoryRuleCsvImport(listOf(rule), mapOf("r1" to emptyList())))
+        val preview = client.uploadTo("rules", csv).headers[HttpHeaders.Location]!!
+        val page = client.page(preview).bodyAsText()
+        assertTrue("找不到分類 cat-missing" in page)
+        assertTrue(database.ruleDao().getEnabledInPriorityOrder().none { it.rule.id == "r1" })
+
+        database.categoryDao().upsert(Category("cat-missing", "餐飲", "#aa5500"))
+        val ok = client.uploadTo("rules", csv).headers[HttpHeaders.Location]!!
+        assertEquals(HttpStatusCode.SeeOther, client.submit("$ok/commit").status)
+        assertEquals("早餐店", database.ruleDao().getEnabledInPriorityOrder().single { it.rule.id == "r1" }.rule.name)
+    }
+
+    @Test
+    fun anAbortedImportRollsBackEveryWriteOfItsTransaction() = server { _ ->
+        runCatching {
+            database.inTransaction {
+                database.categoryDao().upsert(Category("c1", "暫存", "#000000"))
+                error("boom")
+            }
+        }
+        assertEquals(null, database.categoryDao().getById("c1"))
     }
 
     private companion object {

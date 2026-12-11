@@ -19,7 +19,10 @@ import tw.kevinzhang.moneylook.server.net.EgressProxy
 import tw.kevinzhang.moneylook.server.sync.SyncService
 import tw.kevinzhang.moneylook.server.web.AllowedHosts
 import tw.kevinzhang.moneylook.server.imports.CredentialImports
+import tw.kevinzhang.moneylook.server.imports.RuleImports
+import tw.kevinzhang.moneylook.server.imports.TransactionImports
 import tw.kevinzhang.moneylook.server.web.BankWeb
+import tw.kevinzhang.moneylook.server.web.ClassifyWeb
 import tw.kevinzhang.moneylook.server.web.ImportWeb
 import tw.kevinzhang.moneylook.server.web.installWebGuard
 import tw.kevinzhang.moneylook.sync.SyncResultPersister
@@ -39,7 +42,10 @@ fun main() {
     val box = SecretBox(dataDir.resolve("master.key"))
     val database = ServerDatabase.open(dataDir.resolve("moneylook.db"))
     val dao = database.serverDao()
-    runBlocking { LocalExtensions(Path.of(checkout), dataDir.resolve("extensions"), dao).install() }
+    runBlocking {
+        database.seedClassificationIfEmpty()
+        LocalExtensions(Path.of(checkout), dataDir.resolve("extensions"), dao).install()
+    }
 
     val proxy = EgressProxy(AddressPolicy.PUBLIC_ONLY).start()
     val http = OkHttpClient.Builder()
@@ -62,14 +68,21 @@ fun main() {
     )
     // Loopback only; `tailscale serve` provides the tailnet HTTPS front.
     embeddedServer(CIO, port = port, host = "127.0.0.1") {
-        moneylook(AllowedHosts(port, remoteHosts), BankWeb(dao, box, sync), ImportWeb(CredentialImports(dao, box)))
+        moneylook(AllowedHosts(port, remoteHosts), BankWeb(dao, box, sync), ImportWeb(
+                listOf(CredentialImports(dao, box), TransactionImports(database, dataDir.resolve("imports")), RuleImports(database)),
+                workDir = dataDir.resolve("imports"),
+                canImportTransactions = { dao.accounts().isNotEmpty() },
+            ),
+            ClassifyWeb(database),
+        )
     }.start(wait = true)
 }
 
-fun Application.moneylook(hosts: AllowedHosts, web: BankWeb, imports: ImportWeb) {
+fun Application.moneylook(hosts: AllowedHosts, web: BankWeb, imports: ImportWeb, classify: ClassifyWeb) {
     installWebGuard(hosts)
     web.install(this)
     imports.install(this)
+    classify.install(this)
 }
 
 private fun hasNetwork(): Boolean = runCatching { java.net.InetAddress.getByName("github.com") }.isSuccess

@@ -10,10 +10,32 @@ import androidx.room.Upsert
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import java.nio.file.Path
 import kotlinx.coroutines.Dispatchers
+import tw.kevinzhang.core.data.db.AccountDao
 import tw.kevinzhang.core.data.db.AssetKindConverters
+import tw.kevinzhang.core.data.db.AutoCategoryRuleDao
+import tw.kevinzhang.core.data.db.AutoCategoryRuleSetDao
+import tw.kevinzhang.core.data.db.CategoryDao
+import tw.kevinzhang.core.data.db.ClassificationConverters
+import tw.kevinzhang.core.data.db.TagDao
+import tw.kevinzhang.core.data.db.TransferAnnotationDao
+import tw.kevinzhang.core.data.db.TransferDao
 import tw.kevinzhang.core.data.db.SyncResultDao
 import tw.kevinzhang.core.data.db.TransferCursorStore
 import tw.kevinzhang.core.data.model.Account
+import tw.kevinzhang.core.data.model.AutoCategoryRule
+import tw.kevinzhang.core.data.model.AutoCategoryRuleCondition
+import tw.kevinzhang.core.data.model.AutoCategoryRuleSet
+import tw.kevinzhang.core.data.model.AutoCategoryRuleTagCrossRef
+import tw.kevinzhang.core.data.model.Category
+import tw.kevinzhang.core.data.model.ClassificationFallbackRole
+import tw.kevinzhang.core.data.model.ClassificationLearningClock
+import tw.kevinzhang.core.data.model.ClassificationLearningExample
+import tw.kevinzhang.core.data.model.ClassificationLearningToken
+import tw.kevinzhang.core.data.model.ClassificationLocalEvidence
+import tw.kevinzhang.core.data.model.Tag
+import tw.kevinzhang.core.data.model.TransferAnnotation
+import tw.kevinzhang.core.data.model.TransferAnnotationEvent
+import tw.kevinzhang.core.data.model.TransferTagCrossRef
 import tw.kevinzhang.core.data.model.ClassificationPending
 import tw.kevinzhang.core.data.model.CredentialProfile
 import tw.kevinzhang.core.data.model.CreditCardInstrument
@@ -37,20 +59,42 @@ import tw.kevinzhang.core.data.model.TransferIngestionEvent
         SourceDocument::class,
         TransferFieldObservation::class,
         ClassificationPending::class,
+        Category::class,
+        Tag::class,
+        TransferAnnotation::class,
+        TransferAnnotationEvent::class,
+        TransferTagCrossRef::class,
+        AutoCategoryRule::class,
+        AutoCategoryRuleSet::class,
+        AutoCategoryRuleCondition::class,
+        AutoCategoryRuleTagCrossRef::class,
+        ClassificationLearningExample::class,
+        ClassificationLearningToken::class,
+        ClassificationLearningClock::class,
+        ClassificationFallbackRole::class,
+        ClassificationLocalEvidence::class,
     ],
-    version = 1,
-    exportSchema = false,
+    version = 2,
+    exportSchema = true,
 )
-@TypeConverters(AssetKindConverters::class)
+@TypeConverters(AssetKindConverters::class, ClassificationConverters::class)
 abstract class ServerDatabase : RoomDatabase() {
     abstract fun syncResultDao(): SyncResultDao
     abstract fun transferCursorStore(): TransferCursorStore
     abstract fun serverDao(): ServerDao
+    abstract fun categoryDao(): CategoryDao
+    abstract fun tagDao(): TagDao
+    abstract fun transferDao(): TransferDao
+    abstract fun accountDao(): AccountDao
+    abstract fun annotationDao(): TransferAnnotationDao
+    abstract fun ruleDao(): AutoCategoryRuleDao
+    abstract fun ruleSetDao(): AutoCategoryRuleSetDao
 
     companion object {
         fun open(file: Path): ServerDatabase =
             Room.databaseBuilder<ServerDatabase>(name = file.toAbsolutePath().toString())
                 .setDriver(BundledSQLiteDriver())
+                .addMigrations(MIGRATION_1_2)
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()
     }

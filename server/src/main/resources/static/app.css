@@ -69,7 +69,7 @@ main { max-width: 672px; margin: 0 auto; padding: 8px 16px calc(24px + env(safe-
 .warning { border: 1px solid var(--error); color: var(--error); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; font-weight: 500; line-height: 1.6; }
 .fields { margin-bottom: 20px; }
 .fields label { margin-bottom: -6px; font-weight: 500; }
-.fields input:not(.switch) {
+.fields input:not(.switch):not([type=radio]):not([type=checkbox]):not([type=color]) {
   width: 100%; min-height: 48px; padding: 0 12px; font: inherit; font-size: 16px; color: inherit;
   background: transparent; border: 1px solid var(--outline); border-radius: 8px;
 }
@@ -106,3 +106,40 @@ input:disabled { opacity: 0.5; }
 .rows li { padding: 8px 0; border-bottom: 1px solid var(--outline-variant); }
 .bottom-bar { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px 0 env(safe-area-inset-bottom); background: var(--surface); }
 .bottom-bar .save-bar { justify-content: space-between; padding-top: 0; }
+.main-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(3, 1fr);
+  background: var(--surface-card); padding-bottom: env(safe-area-inset-bottom); z-index: 10;
+}
+.main-nav a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; color: var(--on-surface); font-size: 12px; }
+.main-nav .pill { display: flex; align-items: center; justify-content: center; width: 64px; height: 28px; border-radius: 9999px; }
+.main-nav a.active .pill { background: var(--secondary-container); }
+body:has(.main-nav) main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) {
+  .main-nav { top: 0; right: auto; bottom: 0; width: 224px; grid-template-columns: 1fr; align-content: start; padding: 72px 12px 0; gap: 4px; }
+  .main-nav a { flex-direction: row; gap: 12px; height: 44px; padding: 0 16px; border-radius: 9999px; font-size: 16px; }
+  .main-nav a.active { background: var(--secondary-container); }
+  .main-nav .pill { width: 20px; height: 20px; background: none !important; }
+  body:has(.main-nav) .app-bar, body:has(.main-nav) main { margin-left: calc(224px + max(0px, (100vw - 224px - 672px) / 2)); margin-right: auto; }
+  body:has(.main-nav) main { padding-bottom: 24px; }
+}
+.row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; color: var(--on-surface); border-top: 1px solid var(--outline-variant); }
+.card > .row:first-child, .card > :first-child > .row:first-child { border-top: 0; }
+.row .name { display: block; }
+.row .meta, .meta { display: block; color: var(--on-surface-variant); font-size: 12px; }
+.empty { padding: 32px 16px; text-align: center; color: var(--on-surface-variant); }
+.section-title { padding: 8px 4px 0; color: var(--on-surface-variant); font-size: 12px; font-weight: 600; }
+.tabs { display: flex; gap: 4px; padding: 4px; background: var(--surface-card); border-radius: 9999px; }
+.tabs a, .tabs span { flex: 1; text-align: center; padding: 8px 12px; border-radius: 9999px; color: var(--on-surface-variant); }
+.tabs .active { background: var(--secondary-container); color: var(--on-surface); font-weight: 600; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.emoji { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--secondary-container); flex: none; }
+.fab { position: fixed; right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.figure { font-size: 28px; font-weight: 600; line-height: 1.2; }
+.pad { padding: 16px; }
+.pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.radio-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.radio-row label { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--outline); border-radius: 9999px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 8px; background: var(--secondary-container); font-size: 12px; }
+.income { color: #1b6e3c; }
+@media (prefers-color-scheme: dark) { .income { color: #7ddc9b; } }

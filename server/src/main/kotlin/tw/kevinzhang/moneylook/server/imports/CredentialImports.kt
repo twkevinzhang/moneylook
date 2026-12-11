@@ -15,6 +15,22 @@ const val MAX_IMPORT_CHARS = 1_000_000
 
 enum class ImportState { PENDING, COMMITTING, COMMITTED }
 
+enum class ImportKind(val path: String, val title: String) {
+    CREDENTIALS("credentials", "帳號密碼"),
+    TRANSACTIONS("transactions", "交易明細"),
+    RULES("rules", "自動化分類規則"),
+}
+
+/** One CSV family: a file becomes an in-memory preview, and is written only after confirmation. */
+interface CsvImports {
+    val kind: ImportKind
+    val maxBytes: Long
+    suspend fun prepare(file: java.nio.file.Path): PrepareResult
+    fun preview(id: String): ImportPreview?
+    suspend fun commit(id: String): Boolean
+    fun cancel(id: String)
+}
+
 data class SkippedItem(val title: String, val reason: String)
 
 /** What the preview page shows; never contains credential values. */
@@ -24,8 +40,10 @@ data class ImportPreview(
     val newCount: Int,
     val updateCount: Int,
     val skipped: List<SkippedItem>,
+    val kind: ImportKind = ImportKind.CREDENTIALS,
+    val errors: List<String> = emptyList(),
 ) {
-    val errorCount: Int get() = 0
+    val errorCount: Int get() = errors.size
     val importable: Int get() = newCount + updateCount
 }
 
@@ -43,7 +61,15 @@ class CredentialImports(
     private val box: SecretBox,
     private val clock: () -> Long = System::currentTimeMillis,
     private val ttlMs: Long = 60 * 60 * 1000,
-) {
+) : CsvImports {
+    override val kind = ImportKind.CREDENTIALS
+    override val maxBytes = MAX_IMPORT_CHARS * 3L + 3
+
+    override suspend fun prepare(file: java.nio.file.Path): PrepareResult {
+        val text = java.nio.file.Files.readString(file)
+        return if (text.length > MAX_IMPORT_CHARS) PrepareResult.Rejected else prepare(text)
+    }
+
     private class Row(val extensionId: String, val sealedCredential: String, val cron: String, val timezone: String)
 
     private class Entry(
@@ -87,13 +113,13 @@ class CredentialImports(
         return PrepareResult.Ready(id)
     }
 
-    fun preview(id: String): ImportPreview? = synchronized(entries) {
+    override fun preview(id: String): ImportPreview? = synchronized(entries) {
         expire()
         entries[id]?.let { ImportPreview(id, it.state, it.newCount, it.updateCount, it.skipped) }
     }
 
     /** False when the preview is gone or already being committed. */
-    suspend fun commit(id: String): Boolean {
+    override suspend fun commit(id: String): Boolean {
         val rows = synchronized(entries) {
             expire()
             val entry = entries[id]?.takeIf { it.state == ImportState.PENDING } ?: return false
@@ -129,7 +155,7 @@ class CredentialImports(
         return true
     }
 
-    fun cancel(id: String) {
+    override fun cancel(id: String) {
         synchronized(entries) { entries[id]?.takeIf { it.state == ImportState.PENDING }?.let { entries.remove(id) } }
     }
 

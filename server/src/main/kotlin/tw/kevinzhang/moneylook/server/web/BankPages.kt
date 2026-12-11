@@ -65,7 +65,7 @@ data class CredentialsView(
     val invalidField: String? = null,
 )
 
-internal fun HTML.page(heading: String, back: String?, actions: FlowContent.() -> Unit = {}, content: FlowContent.() -> Unit) {
+internal fun HTML.page(heading: String, back: String?, actions: FlowContent.() -> Unit = {}, nav: NavKey? = null, content: FlowContent.() -> Unit) {
     attributes["lang"] = "zh-Hant"
     head {
         meta(charset = "utf-8")
@@ -88,10 +88,11 @@ internal fun HTML.page(heading: String, back: String?, actions: FlowContent.() -
             actions()
         }
         main { content() }
+        if (nav != null) bottomNav(nav)
     }
 }
 
-fun HTML.banksPage(view: BanksView) = page("銀行", back = null, actions = {
+fun HTML.banksPage(view: BanksView) = page("銀行", back = "/", actions = {
     a(href = "/imports", classes = "button text") { +"匯入" }
     if (view.banks.any { it.summary != null }) syncForm("scope", "all", "全部同步")
 }) { banksList(view) }
@@ -247,6 +248,13 @@ internal enum class Icon(val paths: String) {
     REFRESH("""<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>"""),
     WALLET("""<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>"""),
     CARD("""<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>"""),
+    HOME("""<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>"""),
+    LEDGER("""<path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9.5 8h5"/><path d="M9.5 12H16"/><path d="M9.5 16H14"/>"""),
+    SETTINGS("""<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>"""),
+    CHEVRON("""<path d="m9 18 6-6-6-6"/>"""),
+    PLUS("""<path d="M5 12h14"/><path d="M12 5v14"/>"""),
+    SEARCH("""<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>"""),
+    FILTER("""<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>"""),
 }
 
 internal fun FlowContent.icon(icon: Icon) {
