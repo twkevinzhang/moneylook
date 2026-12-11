@@ -60,15 +60,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-fun interface TransferAutoCategorizer {
-    suspend fun categorizeTransferIds(transferIds: List<String>)
-
-    /** Sync persistence overrides this to connect every decision to its ingestion run. */
-    suspend fun categorizeTransferIds(transferIds: List<String>, ingestionRunId: String) {
-        categorizeTransferIds(transferIds)
-    }
-}
-
 /** Aggregate-only outcome for a bulk application; it intentionally contains no transaction data. */
 data class AutoCategoryApplicationResult(
     val processedTransferCount: Int,

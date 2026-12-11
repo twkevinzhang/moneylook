@@ -11,7 +11,7 @@ import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 
-internal data class BrowserOpenRequest(
+data class BrowserOpenRequest(
     val url: String,
     val timeoutMs: Long,
     val settleMs: Long,
@@ -20,7 +20,7 @@ internal data class BrowserOpenRequest(
     val capture: tw.kevinzhang.extension_runtime.bridge.ResponseCaptureOptions? = null,
 )
 
-internal data class BrowserOpenResponse(
+data class BrowserOpenResponse(
     val url: String,
     val origin: String,
     val documentUrl: String,
@@ -32,7 +32,7 @@ internal data class BrowserOpenResponse(
     val sourceDocumentId: String? = null,
 )
 
-internal data class BrowserFormPostRequest(
+data class BrowserFormPostRequest(
     val url: String,
     val body: ByteArray,
     val timeoutMs: Long,
@@ -40,7 +40,7 @@ internal data class BrowserFormPostRequest(
     val capture: tw.kevinzhang.extension_runtime.bridge.ResponseCaptureOptions? = null,
 )
 
-internal data class BrowserXhrRequest(
+data class BrowserXhrRequest(
     val url: String,
     val method: String,
     val headers: Map<String, List<String>>,
@@ -52,7 +52,7 @@ internal data class BrowserXhrRequest(
     val capture: tw.kevinzhang.extension_runtime.bridge.ResponseCaptureOptions? = null,
 )
 
-internal data class BrowserXhrResponse(
+data class BrowserXhrResponse(
     val status: Int,
     val statusText: String,
     val headers: Map<String, List<String>>,
@@ -62,13 +62,13 @@ internal data class BrowserXhrResponse(
     val sourceDocumentId: String? = null,
 )
 
-internal class SafeBrowserException(
+class SafeBrowserException(
     val code: String,
     message: String,
     cause: Throwable? = null,
 ) : Exception(message, cause)
 
-internal object BrowserBridgeRequestValidator {
+object BrowserBridgeRequestValidator {
     fun validate(json: String) {
         if (json.length > MAX_REQUEST_JSON_CHARS) {
             throw SafeBrowserException("REQUEST_TOO_LARGE", "browser request is too large")
@@ -78,7 +78,7 @@ internal object BrowserBridgeRequestValidator {
     const val MAX_REQUEST_JSON_CHARS = 4 * 1024 * 1024
 }
 
-internal object BrowserResponseValidator {
+object BrowserResponseValidator {
     fun validate(response: BrowserXhrResponse): BrowserXhrResponse {
         val bodySize = when (response.bodyEncoding) {
             "base64" -> response.body.decodeBase64()?.size
@@ -95,7 +95,7 @@ internal object BrowserResponseValidator {
     const val MAX_RESPONSE_BODY_BYTES = 10 * 1024 * 1024
 }
 
-internal object BrowserRequestJsonParser {
+object BrowserRequestJsonParser {
     fun parseOpen(json: String, gson: Gson): BrowserOpenRequest {
         val root = parseObject(json, gson)
         val url = root.string("url") ?: throw invalid("url is required")
@@ -303,7 +303,7 @@ internal object BrowserRequestJsonParser {
     private const val MAX_HEADER_VALUE_CHARS = 16_384
 }
 
-internal object BrowserXhrScriptBuilder {
+object BrowserXhrScriptBuilder {
     fun start(request: BrowserXhrRequest, slot: String, gson: Gson): String {
         val requestLiteral = gson.toJson(request)
         val slotLiteral = gson.toJson(slot)

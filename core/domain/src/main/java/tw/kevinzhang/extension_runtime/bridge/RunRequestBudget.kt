@@ -2,7 +2,7 @@ package tw.kevinzhang.extension_runtime.bridge
 
 import java.util.concurrent.atomic.AtomicInteger
 
-internal class RunRequestBudget(
+class RunRequestBudget(
     private val maxRequests: Int = DEFAULT_MAX_REQUESTS,
 ) {
     private val requestCount = AtomicInteger(0)
@@ -13,7 +13,7 @@ internal class RunRequestBudget(
         }
     }
 
-    internal fun used(): Int = requestCount.get()
+    fun used(): Int = requestCount.get()
 
     private companion object {
         const val DEFAULT_MAX_REQUESTS = 100

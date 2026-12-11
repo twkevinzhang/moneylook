@@ -10,13 +10,6 @@ import javax.crypto.SecretKey
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class ProtectedSourceFingerprint(val value: String, val keyVersion: Int)
-
-/** Per-install HMAC protection for source metadata recorded in the audit trail. */
-interface SourceFingerprintProtector {
-    fun fingerprint(vararg components: String): ProtectedSourceFingerprint
-}
-
 @Singleton
 class AndroidKeystoreSourceFingerprintProtector @Inject constructor() : SourceFingerprintProtector {
     override fun fingerprint(vararg components: String): ProtectedSourceFingerprint {

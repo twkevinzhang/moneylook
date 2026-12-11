@@ -512,11 +512,11 @@ private object MissingCardPanProtector : CardPanProtector {
  * unsynchronized. Treat either case as partial so callers do not present it as a complete
  * snapshot.
  */
-internal val SyncResult.Success.hasPartialSyncFailure: Boolean
+val SyncResult.Success.hasPartialSyncFailure: Boolean
     get() = kindSync?.any { it.status == KindSyncStatus.FAILED } == true ||
         accounts.any { it.transferSync?.complete == false }
 
-internal val SyncResult.Success.appLastRunStatus: String
+val SyncResult.Success.appLastRunStatus: String
     get() = if (hasPartialSyncFailure) "partial" else "success"
 
 /** Only source-key upgrades with a full legacy account number are eligible for ID preservation. */
@@ -531,7 +531,7 @@ private fun legacyIdentityForSourceKey(data: AccountData): LegacyAccountIdentity
  * label. An extension-provided opaque source key is therefore preferred. Account numbers and
  * names remain legacy compatibility fallbacks for extensions that do not return one.
  */
-internal fun stableAccountId(extensionId: String, data: AccountData): String {
+fun stableAccountId(extensionId: String, data: AccountData): String {
     val identity = data.sourceAccountKey?.takeIf { it.isNotBlank() }
         ?: data.no?.takeIf { it.isNotBlank() }
         ?: data.name
@@ -547,7 +547,7 @@ internal fun stableAccountId(extensionId: String, data: AccountData): String {
  * Keeps a bank transaction identifier opaque in storage. Legacy extensions without one receive
  * a deterministic composite key so independently posted transactions at the same second survive.
  */
-internal fun stableTransferId(
+fun stableTransferId(
     accountId: String,
     sourceId: String?,
     txnDateTime: String,
@@ -567,7 +567,7 @@ internal fun stableTransferId(
 }
 
 /** The result-local card ref is a fallback only; stable bank keys or keyed PAN fingerprints win. */
-internal fun stableCardInstrumentId(
+fun stableCardInstrumentId(
     accountId: String,
     sourceCardKey: String?,
     panFingerprint: String?,

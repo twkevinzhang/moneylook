@@ -7,7 +7,7 @@ import tw.kevinzhang.extension_runtime.data.CapturedSourceDocument
 import java.util.UUID
 
 /** Per-invocation, in-memory collector. Only explicitly authenticated responses enter the ledger. */
-internal class ResponseCaptureCollector(private val gson: Gson) {
+class ResponseCaptureCollector(private val gson: Gson) {
     private val documents = mutableListOf<CapturedSourceDocument>()
 
     @Synchronized

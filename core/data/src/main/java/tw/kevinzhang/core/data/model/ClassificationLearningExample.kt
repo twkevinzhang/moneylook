@@ -31,6 +31,3 @@ data class ClassificationFallbackRole(@PrimaryKey val role: String, val category
 
 @Entity(tableName = "classification_local_evidence")
 data class ClassificationLocalEvidence(@PrimaryKey val transferId: String, val source: String, val reason: String)
-
-@Entity(tableName = "classification_pending", indices = [Index(value = ["runId"])])
-data class ClassificationPending(@PrimaryKey val transferId: String, val runId: String)

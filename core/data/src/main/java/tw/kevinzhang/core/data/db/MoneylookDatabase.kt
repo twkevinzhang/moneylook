@@ -69,7 +69,7 @@ import tw.kevinzhang.core.data.model.ClassificationExecution
     version = 35,
     exportSchema = false,
 )
-@TypeConverters(AssetKindConverters::class)
+@TypeConverters(AssetKindConverters::class, ClassificationConverters::class)
 abstract class MoneylookDatabase : RoomDatabase() {
     abstract fun classificationJobDao(): ClassificationJobDao
     abstract fun aiClassificationDao(): AiClassificationDao

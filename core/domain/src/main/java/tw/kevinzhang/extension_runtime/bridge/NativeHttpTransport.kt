@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal data class NativeHttpRequest(
+data class NativeHttpRequest(
     val method: String,
     val url: String,
     val headers: Map<String, List<String>>,
@@ -33,7 +33,7 @@ internal data class NativeHttpRequest(
     val capture: ResponseCaptureOptions? = null,
 )
 
-internal data class NativeHttpResponse(
+data class NativeHttpResponse(
     val status: Int,
     val statusText: String,
     val headers: Map<String, List<String>>,
@@ -43,19 +43,19 @@ internal data class NativeHttpResponse(
     @Transient val exactBodyBytes: ByteArray = ByteArray(0),
 )
 
-internal data class ResponseCaptureOptions(
+data class ResponseCaptureOptions(
     val stage: String,
     val authenticated: Boolean,
     val mediaKind: String?,
 )
 
-internal class SafeHttpException(
+class SafeHttpException(
     val code: String,
     message: String,
     cause: Throwable? = null,
 ) : Exception(message, cause)
 
-internal object HttpRequestJsonParser {
+object HttpRequestJsonParser {
     fun parse(json: String, gson: Gson): NativeHttpRequest {
         val root = try {
             gson.fromJson(json, JsonObject::class.java)
@@ -169,7 +169,7 @@ internal object HttpRequestJsonParser {
     private const val MAX_HEADER_VALUE_CHARS = 16_384
 }
 
-internal class NativeHttpTransport(okHttpClient: OkHttpClient) {
+class NativeHttpTransport(okHttpClient: OkHttpClient) {
     private val baseClient = okHttpClient.newBuilder()
         .apply {
             // URLs, headers, and bodies may contain credentials. Never inherit shared loggers.
@@ -190,7 +190,7 @@ internal class NativeHttpTransport(okHttpClient: OkHttpClient) {
         return client.newCall(okRequest).await().use { response -> response.toNative(request.responseEncoding) }
     }
 
-    internal fun buildRequest(request: NativeHttpRequest): Request {
+    fun buildRequest(request: NativeHttpRequest): Request {
         if (request.url.length > MAX_URL_CHARS) throw SafeHttpException("URL_TOO_LARGE", "URL exceeds size limit")
         val url = request.url.toHttpUrlOrNull()
             ?: throw SafeHttpException("INVALID_URL", "URL is invalid")

@@ -1,7 +1,6 @@
 package tw.kevinzhang.core.data.db
 
 import androidx.room.TypeConverter
-import tw.kevinzhang.core.data.model.AssetKind
 import tw.kevinzhang.core.data.model.AssignmentSource
 import tw.kevinzhang.core.data.model.AutoCategoryRuleAmountSign
 import tw.kevinzhang.core.data.model.AutoCategoryRuleDescriptionMatchMode
@@ -12,13 +11,7 @@ import tw.kevinzhang.core.data.model.AutoCategoryRuleConditionGroup
 import tw.kevinzhang.core.data.model.AutoCategoryRuleConditionMatchMode
 import tw.kevinzhang.core.data.model.AutoCategoryRuleOrigin
 
-class AssetKindConverters {
-    @TypeConverter
-    fun fromAssetKind(value: AssetKind): String = value.name
-
-    @TypeConverter
-    fun toAssetKind(value: String): AssetKind = AssetKind.valueOf(value)
-
+class ClassificationConverters {
     @TypeConverter
     fun fromAssignmentSource(value: AssignmentSource): String = value.name
 
