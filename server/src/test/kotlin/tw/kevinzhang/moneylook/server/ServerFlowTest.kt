@@ -39,6 +39,7 @@ import tw.kevinzhang.extension_runtime.data.CapturedSourceDocument
 import tw.kevinzhang.extension_runtime.data.SyncResult
 import tw.kevinzhang.extension_runtime.scriptSuccessResult
 import tw.kevinzhang.moneylook.server.web.AllowedHosts
+import tw.kevinzhang.moneylook.server.web.RunWeb
 import tw.kevinzhang.moneylook.server.imports.CredentialImports
 import tw.kevinzhang.moneylook.server.imports.RuleImports
 import tw.kevinzhang.moneylook.server.imports.TransactionImports
@@ -113,6 +114,7 @@ class ServerFlowTest {
             ClassifyWeb(server.database),
             LedgerWeb(server.database, today = { java.time.LocalDate.of(2026, 12, 12) }),
             HomeWeb(server.database, today = { java.time.LocalDate.of(2026, 12, 12) }),
+            RunWeb(server.database),
         ) }
             val client = createClient { followRedirects = false }
             server.block(client)
@@ -415,6 +417,19 @@ class ServerFlowTest {
         assertEquals(HttpStatusCode.SeeOther, client.submit("/transactions/${extensionKey(uncategorized)}/resume", "return" to "/transactions").status)
         assertEquals(null, database.annotationDao().getAll().single { it.transferId == uncategorized }.categoryId)
         assertEquals("/transactions", client.submit("/transactions/${extensionKey(uncategorized)}", "category" to "food", "return" to "//evil.example").headers[HttpHeaders.Location])
+    }
+
+    @Test
+    fun anAccountPageListsItsTransactionsAndARunPageShowsOnlyPathsNotQueries() = server { client ->
+        val uncategorized = ledgerData()
+        val accountId = uncategorized.substringBefore("::txn::")
+        val extension = id("tw.example.alpha")
+        val page = client.page("/accounts/${extensionKey(accountId)}").bodyAsText()
+        assertTrue("交易2" in page)
+        assertTrue("2026 年 12 月" in page)
+        assertEquals(HttpStatusCode.NotFound, client.page("/accounts/${extensionKey("missing")}").status)
+        assertTrue("尚無可顯示的同步診斷紀錄" in client.page("/banks/${extensionKey(extension)}/sync-runs").bodyAsText())
+        assertEquals(HttpStatusCode.NotFound, client.page("/sync-runs/${extensionKey("missing")}").status)
     }
 
     @Test

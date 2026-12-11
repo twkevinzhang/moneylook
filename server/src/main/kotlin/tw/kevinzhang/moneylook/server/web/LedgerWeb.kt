@@ -9,7 +9,11 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import java.time.LocalDate
+import java.time.Instant
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import tw.kevinzhang.core.data.model.AssetKind
+import tw.kevinzhang.moneylook.ui.home.accountRowPresentation
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlinx.coroutines.flow.first
@@ -61,8 +65,50 @@ class LedgerWeb(private val db: ServerDatabase, private val today: () -> LocalDa
             if (view == null) call.respondHtml(HttpStatusCode.NotFound) { notFoundPage(back = back) }
             else call.respondHtml { transactionDetailPage(view) }
         }
+        get("/accounts/{key}") { accountLedger() }
         post("/transactions/{key}") { save(resume = false) }
         post("/transactions/{key}/resume") { save(resume = true) }
+    }
+
+    private suspend fun RoutingContext.accountLedger() {
+        val id = call.parameters["key"]?.let(::extensionId)
+        val account = id?.let { key -> db.serverDao().accounts().firstOrNull { it.id == key } }
+        if (account == null) return call.respondHtml(HttpStatusCode.NotFound) { notFoundPage() }
+        val page = call.request.queryParameters["page"]?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        val all = db.annotationDao().observeGlobalBetween("0000", "9999").first()
+            .map { it.toGlobalLedgerItem(emptyMap()) }
+            .filter { it.accountId == account.id }
+        val shown = all.take(page * PAGE_SIZE)
+        val returnTo = "/accounts/${extensionKey(account.id)}"
+        val isCard = account.kind == AssetKind.CREDIT_CARD
+        val row = accountRowPresentation(account.kind, account.balance, account.currency, account.availableCredit, account.accountNo)
+        val cards = db.serverDao().cards(account.id).map { card ->
+            CardLine(
+                label = listOfNotNull(card.network?.uppercase(), card.lastFour?.let { "•••• $it" } ?: card.displayName).joinToString(" "),
+                detail = card.availableCredit?.let { "可用額度 ${formatCurrencyAmount(it, account.currency)}" },
+            )
+        }
+        val extension = db.serverDao().extension(account.extensionId)
+        val months = shown.groupBy { it.transactionDateTime.take(7) }.map { (month, items) ->
+            val label = runCatching { YearMonth.parse(month) }.getOrNull()?.let { "${it.year} 年 ${it.monthValue} 月" } ?: month
+            label to items.map { rowOf(it, returnTo) }
+        }
+        val view = AccountLedgerView(
+            title = "${account.extensionName} ${account.accountName}",
+            balanceLabel = if (isCard) "應繳金額" else "餘額",
+            balance = row.primaryAmount,
+            liability = row.isLiability,
+            accountNumber = if (isCard) null else row.accountNumberText,
+            partial = account.transferSyncComplete == false,
+            cards = cards,
+            months = months,
+            hasMore = all.size > shown.size,
+            moreHref = "$returnTo?page=${page + 1}",
+            extension = extension?.let { "${it.name} v${it.version}" } ?: account.extensionName,
+            sourceKey = account.sourceAccountKey,
+            lastSync = Instant.ofEpochMilli(account.lastSyncAt).atZone(TAIPEI).format(DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm")),
+        )
+        call.respondHtml { accountLedgerPage(view) }
     }
 
     private fun params(raw: io.ktor.http.Parameters) = LedgerParams(KEYS.mapNotNull { key -> raw[key]?.takeIf { it.isNotBlank() }?.let { key to it } }.toMap())

@@ -37,7 +37,7 @@ fun extensionKey(id: String): String = Base64.getUrlEncoder().withoutPadding().e
 fun extensionId(key: String): String? =
     runCatching { Base64.getUrlDecoder().decode(key).decodeToString() }.getOrNull()
 
-data class AccountView(val name: String, val detail: String?, val kind: AssetKind, val row: AccountRowPresentation, val synced: String)
+data class AccountView(val key: String, val name: String, val detail: String?, val kind: AssetKind, val row: AccountRowPresentation, val synced: String)
 
 data class BankView(
     val key: String,
@@ -133,6 +133,7 @@ private fun FlowContent.bankCard(bank: BankView) {
         }
         div("bank-login") {
             span("grow") { +bank.summary }
+            a(href = "/banks/${bank.key}/sync-runs") { +"同步紀錄" }
             a(href = "/banks/${bank.key}/credentials") { +"登入資料" }
         }
         bank.problem?.let { problem ->
@@ -145,7 +146,8 @@ private fun FlowContent.bankCard(bank: BankView) {
         }
         ul {
             bank.accounts.forEach { account ->
-                li("account") {
+                li {
+                  a(href = "/accounts/${account.key}", classes = "account") {
                     icon(if (account.kind == AssetKind.CREDIT_CARD) Icon.CARD else Icon.WALLET)
                     span("grow") {
                         span("name") { +account.name }
@@ -155,6 +157,7 @@ private fun FlowContent.bankCard(bank: BankView) {
                         span(if (account.row.isLiability) "value liability" else "value") { +account.row.primaryAmount }
                         span("meta") { +account.synced }
                     }
+                  }
                 }
             }
         }

@@ -102,6 +102,9 @@ abstract class ServerDatabase : RoomDatabase() {
     }
 }
 
+/** Method, status and URL of a captured response; the body is never loaded for a list. */
+data class DocumentRow(val stage: String, val method: String, val url: String, val statusCode: Int?)
+
 data class CardCount(val accountId: String, val count: Int)
 
 @Dao
@@ -135,6 +138,21 @@ interface ServerDao {
 
     @Query("SELECT accountId, COUNT(*) AS count FROM credit_card_instruments GROUP BY accountId")
     suspend fun cardCounts(): List<CardCount>
+
+    @Query("SELECT * FROM credit_card_instruments WHERE accountId = :accountId ORDER BY lastFour")
+    suspend fun cards(accountId: String): List<CreditCardInstrument>
+
+    @Query("SELECT * FROM ingestion_runs WHERE extensionId = :extensionId ORDER BY startedAt DESC LIMIT :limit OFFSET :offset")
+    suspend fun runs(extensionId: String, limit: Int, offset: Int): List<IngestionRun>
+
+    @Query("SELECT COUNT(*) FROM ingestion_runs WHERE extensionId = :extensionId")
+    suspend fun runCount(extensionId: String): Int
+
+    @Query("SELECT * FROM ingestion_runs WHERE id = :id")
+    suspend fun run(id: String): IngestionRun?
+
+    @Query("SELECT stage, method, url, statusCode FROM source_documents WHERE runId = :runId ORDER BY capturedAt")
+    suspend fun documents(runId: String): List<DocumentRow>
 
     @Query("DELETE FROM auto_category_rules")
     suspend fun deleteAllRules()

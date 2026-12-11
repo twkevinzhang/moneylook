@@ -194,6 +194,7 @@ class BankWeb(
         val row = accountRowPresentation(account.kind, account.balance, account.currency, account.availableCredit, account.accountNo)
         val isCard = account.kind == AssetKind.CREDIT_CARD
         return AccountView(
+            key = extensionKey(account.id),
             name = if (isCard && cardCount > 0) "信用卡 · $cardCount 張卡" else account.accountName,
             detail = if (isCard) row.supportingText else row.accountNumberText,
             kind = account.kind,

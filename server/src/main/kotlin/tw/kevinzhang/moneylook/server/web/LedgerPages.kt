@@ -185,24 +185,7 @@ fun HTML.ledgerPage(view: LedgerView) = page(
             }
         view.rows.isEmpty() -> emptyState("這個條件下沒有交易明細")
         else -> {
-            div("card") {
-                var day = ""
-                view.rows.forEach { row ->
-                    if (row.day != day) { day = row.day; p("day") { +day } }
-                    a(href = "/transactions/${row.key}?return=${enc(row.returnTo)}", classes = "row") {
-                        span("emoji") { +row.emoji }
-                        span("grow") {
-                            span("name") { +row.title }
-                            span("meta") { +row.meta }
-                        }
-                        span("value " + when (row.tone) {
-                            GlobalLedgerAmountTone.POSITIVE -> "income"
-                            GlobalLedgerAmountTone.NEGATIVE -> "unfavorable"
-                            GlobalLedgerAmountTone.MUTED -> "muted"
-                        }) { +row.amount }
-                    }
-                }
-            }
+            txnRows(view.rows)
             if (view.hasMore) {
                 val next = ((params["page"]?.toIntOrNull() ?: 1) + 1).toString()
                 a(href = params.with("page" to next).href(view.path), classes = "button outline wide") { +"載入更多" }
@@ -312,6 +295,28 @@ fun HTML.transactionDetailPage(view: TxnDetailView) = page("交易明細", back 
         form(action = "/transactions/${view.key}/resume", method = FormMethod.post) {
             input(type = InputType.hidden, name = "return") { value = view.returnTo }
             button(type = ButtonType.submit, classes = "button outline wide") { +"恢復自動分類" }
+        }
+    }
+}
+
+/** Transaction rows grouped under their day headings, as one card. */
+internal fun FlowContent.txnRows(rows: List<TxnRowView>) {
+    div("card") {
+        var day = ""
+        rows.forEach { row ->
+            if (row.day != day) { day = row.day; p("day") { +day } }
+            a(href = "/transactions/${row.key}?return=${enc(row.returnTo)}", classes = "row") {
+                span("emoji") { +row.emoji }
+                span("grow") {
+                    span("name") { +row.title }
+                    span("meta") { +row.meta }
+                }
+                span("value " + when (row.tone) {
+                    GlobalLedgerAmountTone.POSITIVE -> "income"
+                    GlobalLedgerAmountTone.NEGATIVE -> "unfavorable"
+                    GlobalLedgerAmountTone.MUTED -> "muted"
+                }) { +row.amount }
+            }
         }
     }
 }
