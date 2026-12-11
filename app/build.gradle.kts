@@ -53,6 +53,8 @@ android {
     }
     buildTypes {
         debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev"
             if (signingKeystoreFile != null) {
                 signingConfig = signingConfigs.getByName("moneylook")
             }
