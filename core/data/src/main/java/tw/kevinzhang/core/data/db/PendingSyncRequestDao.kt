@@ -38,16 +38,23 @@ interface PendingSyncRequestDao {
     )
     suspend fun markRunning(extensionId: String, updatedAt: Long): Int
 
+    /** Must be durable before the script is launched. */
+    @Query(
+        "UPDATE pending_sync_requests SET status = 'SCRIPT_STARTED', updatedAt = :updatedAt " +
+            "WHERE extensionId = :extensionId AND status = 'RUNNING'",
+    )
+    suspend fun markScriptStarted(extensionId: String, updatedAt: Long): Int
+
     /** A manual request outranks a queued or just-claimed schedule request. */
     @Query(
         "UPDATE pending_sync_requests SET trigger = 'USER', updatedAt = :updatedAt " +
-            "WHERE extensionId = :extensionId AND status IN ('QUEUED', 'RUNNING')",
+            "WHERE extensionId = :extensionId AND status IN ('QUEUED', 'RUNNING', 'SCRIPT_STARTED')",
     )
     suspend fun promoteQueuedToUser(extensionId: String, updatedAt: Long): Int
 
     @Query(
         "UPDATE pending_sync_requests SET status = :status, updatedAt = :updatedAt " +
-            "WHERE extensionId = :extensionId AND status = 'RUNNING'",
+            "WHERE extensionId = :extensionId AND status IN ('RUNNING', 'SCRIPT_STARTED')",
     )
     suspend fun markTerminal(
         extensionId: String,
@@ -61,12 +68,15 @@ interface PendingSyncRequestDao {
     )
     suspend fun requeueRunning(updatedAt: Long): Int
 
+    @Query("SELECT * FROM pending_sync_requests WHERE status = 'SCRIPT_STARTED'")
+    suspend fun getScriptStarted(): List<PendingSyncRequest>
+
     @Query("DELETE FROM pending_sync_requests WHERE extensionId = :extensionId")
     suspend fun deleteByExtensionId(extensionId: String)
 
     @Query("DELETE FROM pending_sync_requests")
     suspend fun deleteAll()
 
-    @Query("DELETE FROM pending_sync_requests WHERE status NOT IN ('QUEUED', 'RUNNING')")
+    @Query("DELETE FROM pending_sync_requests WHERE status NOT IN ('QUEUED', 'RUNNING', 'SCRIPT_STARTED')")
     suspend fun deleteTerminal()
 }

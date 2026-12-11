@@ -112,7 +112,8 @@ internal fun activeWorkSyncState(states: Iterable<WorkInfo.State>): SyncState? =
 
 internal fun pendingSyncState(status: SyncRequestStatus): SyncState? = when (status) {
     SyncRequestStatus.QUEUED -> SyncState.QUEUED
-    SyncRequestStatus.RUNNING -> SyncState.SYNCING
+    SyncRequestStatus.RUNNING,
+    SyncRequestStatus.SCRIPT_STARTED -> SyncState.SYNCING
     SyncRequestStatus.SUCCESS,
     SyncRequestStatus.PARTIAL,
     SyncRequestStatus.ERROR,

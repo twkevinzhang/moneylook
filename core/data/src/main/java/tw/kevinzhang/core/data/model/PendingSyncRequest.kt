@@ -38,6 +38,8 @@ enum class SyncRequestTrigger {
 enum class SyncRequestStatus {
     QUEUED,
     RUNNING,
+    /** The bank script was launched: it may have logged in, so it is never run again. */
+    SCRIPT_STARTED,
     SUCCESS,
     PARTIAL,
     ERROR,
