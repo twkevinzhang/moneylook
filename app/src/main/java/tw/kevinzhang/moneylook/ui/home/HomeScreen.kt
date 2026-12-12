@@ -111,7 +111,7 @@ internal fun HomeScaffoldLayout(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Moneylook") },
+                title = { Text("算得清") },
                 actions = {
                     IconButton(onClick = onShowSyncDialog, modifier = Modifier.testTag("home-sync-action")) {
                         Icon(Icons.Default.Sync, contentDescription = "全部同步")

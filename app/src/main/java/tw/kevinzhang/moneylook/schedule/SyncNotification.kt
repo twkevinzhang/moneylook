@@ -40,7 +40,7 @@ internal object SyncNotification {
     fun create(context: Context, entries: Collection<SyncNotificationEntry>) =
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Moneylook 正在同步")
+            .setContentTitle("算得清正在同步")
             .setContentText(summary(entries))
             .setStyle(
                 NotificationCompat.InboxStyle().also { style ->
@@ -71,7 +71,7 @@ internal object SyncNotification {
             "背景同步",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "顯示 Moneylook 背景同步進度"
+            description = "顯示算得清背景同步進度"
             setShowBadge(false)
         }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)

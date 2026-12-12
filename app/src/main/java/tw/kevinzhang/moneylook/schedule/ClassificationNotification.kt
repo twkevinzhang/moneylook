@@ -21,7 +21,7 @@ internal object ClassificationNotification {
         if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "背景自動分類", NotificationManager.IMPORTANCE_LOW))
         return NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(if (job.status == "RESTARTING") "規則已變更，正在重新分類" else "Moneylook 正在背景分類")
+            .setContentTitle(if (job.status == "RESTARTING") "規則已變更，正在重新分類" else "算得清正在背景分類")
             .setContentText(if (job.status == "QUEUED") "已排程，等待網路與系統執行" else "已處理 ${job.processed}／${job.total} 筆交易")
             .setProgress(job.total.coerceAtLeast(0), job.processed.coerceAtLeast(0), job.total <= 0)
             .setContentIntent(PendingIntent.getActivity(context, 31002, Intent(context, MainActivity::class.java)

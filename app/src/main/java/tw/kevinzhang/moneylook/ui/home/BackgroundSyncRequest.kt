@@ -127,7 +127,7 @@ fun rememberBackgroundSyncRequester(viewModel: HomeViewModel): BackgroundSyncReq
                 showNotificationSettingsDialog = false
             },
             title = { Text("需要開啟通知") },
-            text = { Text("背景同步需要顯示執行中的通知。請在系統設定開啟 Moneylook 通知後再試一次。") },
+            text = { Text("背景同步需要顯示執行中的通知。請在系統設定開啟算得清通知後再試一次。") },
             confirmButton = {
                 TextButton(onClick = {
                     showNotificationSettingsDialog = false

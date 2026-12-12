@@ -1,4 +1,4 @@
-# Moneylook
+# 算得清
 
 一個 Android 存摺聚合 App，讓你在同一個畫面查看所有銀行帳戶餘額。
 
@@ -29,7 +29,7 @@ Room plaintext credential JSON
             └─ Kotlin persists accounts / transfers / last-run status
 ```
 
-> **重要風險：** Extension 能讀取並向任意第三方傳送你的網銀帳密與其他資料。請只安裝、執行及更新你已檢視且完全信任的程式碼。Moneylook 不會替 extension 限制網路目的地或判斷 request 的業務意圖。
+> **重要風險：** Extension 能讀取並向任意第三方傳送你的網銀帳密與其他資料。請只安裝、執行及更新你已檢視且完全信任的程式碼。算得清不會替 extension 限制網路目的地或判斷 request 的業務意圖。
 
 ## AI 與自動分類
 
@@ -68,7 +68,7 @@ AI 批次結果依暫時識別碼配對，有效項目保存，遺漏、重複�
 
 同步腳本是 async top-level IIFE。`sdk.credential` 是依 manifest 欄位保存、遞迴 frozen 的執行期物件；v1 credential schema 是 flat JSON object，所有 value 都必須是 string。`sdk.http.request` 是 async API，透過 Kotlin native bridge 執行，不受 CORS 限制。
 
-若銀行的 WAF／anti-bot token 必須由真實瀏覽器環境產生，extension 可使用 `sdk.browser`。每次 extension invocation 都會使用新的 WebView profile，並在結束時銷毀；銀行頁面不會取得 Moneylook 的 native bridges 或完整 credential，只有 extension 明確放入 XHR 或表單 POST 的資料會送入該頁面。`sdk.browser.request` 固定使用銀行頁 main world 的 `XMLHttpRequest`；`sdk.browser.post` 則以主 frame 的 `application/x-www-form-urlencoded` POST 導覽，讓 Cookie、redirect、頁面 JavaScript 與瀏覽器 network stack 生效。
+若銀行的 WAF／anti-bot token 必須由真實瀏覽器環境產生，extension 可使用 `sdk.browser`。每次 extension invocation 都會使用新的 WebView profile，並在結束時銷毀；銀行頁面不會取得 算得清的 native bridges 或完整 credential，只有 extension 明確放入 XHR 或表單 POST 的資料會送入該頁面。`sdk.browser.request` 固定使用銀行頁 main world 的 `XMLHttpRequest`；`sdk.browser.post` 則以主 frame 的 `application/x-www-form-urlencoded` POST 導覽，讓 Cookie、redirect、頁面 JavaScript 與瀏覽器 network stack 生效。
 
 ```typescript
 // extensions/my-bank/src/index.ts
